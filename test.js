@@ -21,7 +21,7 @@ test("create server pino-pretty", (t) => {
 });
 
 const crypto = require("crypto");
-const http = require("http");
+const nock = require("nock");
 const { createSigner } = require("fast-jwt");
 
 test("jwt claim verification", async (t) => {
@@ -35,14 +35,12 @@ test("jwt claim verification", async (t) => {
     alg: "RS256",
     use: "sig",
   };
-  const jwksServer = http.createServer((req, res) => {
-    res.setHeader("Content-Type", "application/json");
-    res.end(JSON.stringify({ keys: [jwk] }));
-  });
-  await new Promise((resolve) => jwksServer.listen(0, "127.0.0.1", resolve));
-  t.teardown(() => jwksServer.close());
-
   const auth0Domain = "test.auth0.com";
+  nock(`https://${auth0Domain}`)
+    .persist()
+    .get("/.well-known/jwks.json")
+    .reply(200, { keys: [jwk] });
+  t.teardown(() => nock.cleanAll());
   const audience = "https://api.example.com";
   const resourceMetadataUrl =
     "https://api.example.com/.well-known/oauth-protected-resource";
@@ -51,7 +49,6 @@ test("jwt claim verification", async (t) => {
     logger: false,
     auth0Domain,
     audience,
-    jwksUri: `http://127.0.0.1:${jwksServer.address().port}/jwks.json`,
     resourceMetadataUrl,
   });
   server.get("/", async (request) => ({ sub: request.user.sub }));

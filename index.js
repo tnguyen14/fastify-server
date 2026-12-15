@@ -38,9 +38,7 @@ function createServer(options) {
       cache: true,
       rateLimit: true,
       jwksRequestsPerMinute: 5,
-      jwksUri:
-        options.jwksUri ||
-        `https://${options.auth0Domain}/.well-known/jwks.json`,
+      jwksUri: `https://${options.auth0Domain}/.well-known/jwks.json`,
     });
     server.register(fastifyJwt, {
       secret: async (request, token) => {
