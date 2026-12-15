@@ -42,14 +42,11 @@ test("jwt claim verification", async (t) => {
     .reply(200, { keys: [jwk] });
   t.teardown(() => nock.cleanAll());
   const audience = "https://api.example.com";
-  const resourceMetadataUrl =
-    "https://api.example.com/.well-known/oauth-protected-resource";
-  const invalidTokenChallenge = `Bearer resource_metadata="${resourceMetadataUrl}", error="invalid_token"`;
+  const invalidTokenChallenge = 'Bearer error="invalid_token"';
   const server = fastifyServer({
     logger: false,
     auth0Domain,
     audience,
-    resourceMetadataUrl,
   });
   server.get("/", async (request) => ({ sub: request.user.sub }));
   t.teardown(() => server.close());
@@ -110,7 +107,7 @@ test("jwt claim verification", async (t) => {
   t.equal(noToken.statusCode, 401, "rejects missing token with 401");
   t.equal(
     noToken.headers["www-authenticate"],
-    `Bearer resource_metadata="${resourceMetadataUrl}"`,
+    "Bearer",
     "challenge for missing token has no error code"
   );
 
@@ -121,7 +118,7 @@ test("jwt claim verification", async (t) => {
   t.equal(malformed.statusCode, 400, "malformed header is a bad request");
   t.equal(
     malformed.headers["www-authenticate"],
-    `Bearer resource_metadata="${resourceMetadataUrl}", error="invalid_request"`
+    'Bearer error="invalid_request"'
   );
 
   const garbage = await server.inject({
@@ -130,17 +127,4 @@ test("jwt claim verification", async (t) => {
   });
   t.equal(garbage.statusCode, 401, "rejects unparseable token");
   t.equal(garbage.headers["www-authenticate"], invalidTokenChallenge);
-});
-
-test("challenge without resourceMetadataUrl", async (t) => {
-  const server = fastifyServer({
-    logger: false,
-    auth0Domain: "test.auth0.com",
-    audience: "https://api.example.com",
-  });
-  server.get("/", async () => ({}));
-  t.teardown(() => server.close());
-  const res = await server.inject({ url: "/" });
-  t.equal(res.statusCode, 401);
-  t.equal(res.headers["www-authenticate"], "Bearer");
 });

@@ -127,10 +127,7 @@ function createServer(options) {
         }
         reply.header(
           "WWW-Authenticate",
-          buildBearerChallenge({
-            resourceMetadataUrl: options.resourceMetadataUrl,
-            error,
-          })
+          error ? `Bearer error="${error}"` : "Bearer"
         );
         reply.getHttpError(
           statusCode,
@@ -140,21 +137,6 @@ function createServer(options) {
     });
   }
   return server;
-}
-
-function quote(value) {
-  return `"${String(value).replace(/["\\]/g, "\\$&")}"`;
-}
-
-function buildBearerChallenge({ resourceMetadataUrl, error }) {
-  const params = [];
-  if (resourceMetadataUrl) {
-    params.push(`resource_metadata=${quote(resourceMetadataUrl)}`);
-  }
-  if (error) {
-    params.push(`error=${quote(error)}`);
-  }
-  return params.length ? `Bearer ${params.join(", ")}` : "Bearer";
 }
 
 module.exports = createServer;
