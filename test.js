@@ -55,13 +55,19 @@ test("jwt claim verification", async (t) => {
     key: privateKey.export({ format: "pem", type: "pkcs8" }),
     algorithm: "RS256",
     kid,
-    expiresIn: 60000,
   });
-  const request = (claims) =>
-    server.inject({
+  const nowSeconds = () => Math.floor(Date.now() / 1000);
+  // exp defaults to 60s from now; pass exp: undefined to omit it
+  const request = (claims) => {
+    const payload = { sub: "user", exp: nowSeconds() + 60, ...claims };
+    for (const key of Object.keys(payload)) {
+      if (payload[key] === undefined) delete payload[key];
+    }
+    return server.inject({
       url: "/",
-      headers: { authorization: `Bearer ${sign({ sub: "user", ...claims })}` },
+      headers: { authorization: `Bearer ${sign(payload)}` },
     });
+  };
   const validIss = `https://${auth0Domain}/`;
 
   const ok = await request({ aud: audience, iss: validIss });
@@ -102,6 +108,18 @@ test("jwt claim verification", async (t) => {
     "rejects iss without trailing slash"
   );
   t.equal(missingSlashIss.headers["www-authenticate"], invalidTokenChallenge);
+
+  const noExp = await request({ aud: audience, iss: validIss, exp: undefined });
+  t.equal(noExp.statusCode, 401, "rejects missing exp");
+  t.equal(noExp.headers["www-authenticate"], invalidTokenChallenge);
+
+  const expired = await request({
+    aud: audience,
+    iss: validIss,
+    exp: nowSeconds() - 60,
+  });
+  t.equal(expired.statusCode, 401, "rejects expired token");
+  t.equal(expired.headers["www-authenticate"], invalidTokenChallenge);
 
   const noToken = await server.inject({ url: "/" });
   t.equal(noToken.statusCode, 401, "rejects missing token with 401");

@@ -87,8 +87,8 @@ function createServer(options) {
         // Auth0 issuer always has a trailing slash
         allowedIss: `https://${options.auth0Domain}/`,
         algorithms: ["RS256"],
-        // without this, tokens that omit aud/iss skip those checks
-        requiredClaims: ["aud", "iss"],
+        // fast-jwt only checks these claims when present, so require them
+        requiredClaims: ["aud", "iss", "exp"],
       },
       decode: { complete: true },
     });

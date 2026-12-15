@@ -44,7 +44,7 @@ start();
 
 #### Token verification
 
-Tokens must be RS256, signed by a key from the JWKS, unexpired, with `aud` containing `options.audience` and `iss` equal to `https://<auth0Domain>/`.
+Tokens must be RS256, signed by a key from the JWKS, with a required, unexpired `exp`, `aud` containing `options.audience` and `iss` equal to `https://<auth0Domain>/`.
 
 On failure the server responds per RFC 6750:
 
