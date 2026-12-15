@@ -38,7 +38,9 @@ function createServer(options) {
       cache: true,
       rateLimit: true,
       jwksRequestsPerMinute: 5,
-      jwksUri: `https://${options.auth0Domain}/.well-known/jwks.json`,
+      jwksUri:
+        options.jwksUri ||
+        `https://${options.auth0Domain}/.well-known/jwks.json`,
     });
     server.register(fastifyJwt, {
       secret: async (request, token) => {
@@ -80,9 +82,16 @@ function createServer(options) {
         const key = await client.getSigningKey(kid);
         return key.getPublicKey();
       },
-      audience: options.audience,
-      issuer: `https://${options.auth0Domain}`,
-      algorithms: ["RS256"],
+      // @fastify/jwt only applies claim checks passed under `verify`.
+      // Top-level `audience`/`issuer`/`algorithms` are silently ignored.
+      verify: {
+        allowedAud: options.audience,
+        // Auth0 issuer always has a trailing slash
+        allowedIss: `https://${options.auth0Domain}/`,
+        algorithms: ["RS256"],
+        // without this, tokens that omit aud/iss skip those checks
+        requiredClaims: ["aud", "iss"],
+      },
       decode: { complete: true },
     });
 
@@ -107,11 +116,47 @@ function createServer(options) {
         }
       } catch (err) {
         console.error(err);
-        reply.badRequest(err.message || "JWT verification failed");
+        // RFC 6750 section 3: no error code when no token was sent,
+        // invalid_request (400) for a malformed header,
+        // invalid_token (401) for anything that fails verification.
+        let statusCode = 401;
+        let error = "invalid_token";
+        if (err.code === "FST_JWT_NO_AUTHORIZATION_IN_HEADER") {
+          error = undefined;
+        } else if (err.code === "FST_JWT_BAD_REQUEST") {
+          statusCode = 400;
+          error = "invalid_request";
+        }
+        reply.header(
+          "WWW-Authenticate",
+          buildBearerChallenge({
+            resourceMetadataUrl: options.resourceMetadataUrl,
+            error,
+          })
+        );
+        reply.getHttpError(
+          statusCode,
+          err.message || "JWT verification failed"
+        );
       }
     });
   }
   return server;
+}
+
+function quote(value) {
+  return `"${String(value).replace(/["\\]/g, "\\$&")}"`;
+}
+
+function buildBearerChallenge({ resourceMetadataUrl, error }) {
+  const params = [];
+  if (resourceMetadataUrl) {
+    params.push(`resource_metadata=${quote(resourceMetadataUrl)}`);
+  }
+  if (error) {
+    params.push(`error=${quote(error)}`);
+  }
+  return params.length ? `Bearer ${params.join(", ")}` : "Bearer";
 }
 
 module.exports = createServer;
