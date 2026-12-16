@@ -41,6 +41,9 @@ function createServer(options) {
       domain: options.auth0Domain,
       audience: options.audience,
       algorithms: ["RS256"],
+      // DPoP (RFC 9449) binds a token to a client-held key, sent as
+      // "Authorization: DPoP <token>" plus a signed DPoP proof header.
+      // Our clients only send plain Bearer tokens, so turn it off.
       dpop: { mode: "disabled" },
     });
 
@@ -56,12 +59,16 @@ function createServer(options) {
           return;
         }
       }
+      // Routes that never need a token (default: /healthcheck). Unlike
+      // shouldPerformJwtCheck, which consumers pass in, this list has a
+      // default so health checks work without any configuration.
       if (
         nojwtCheckRoutes.some((route) => request.url.match(new RegExp(route)))
       ) {
         return;
       }
-      // The plugin answers a missing token with 400 invalid_request.
+      // @auth0/auth0-fastify-api's requireAuth() answers a missing token
+      // with 400 invalid_request.
       // RFC 6750 (and MCP clients) expect 401 with a bare Bearer challenge.
       if (!request.headers.authorization) {
         reply.header("WWW-Authenticate", "Bearer");
