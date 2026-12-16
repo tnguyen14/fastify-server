@@ -1,0 +1,69 @@
+name: Publish to npm
+
+# Configure npm trusted publishing for tnguyen14/fastify-server and publish.yml.
+# Push a v<package.json version> tag or run manually from main.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Check release ref and version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            if [ "$GITHUB_REF" != refs/heads/main ]; then
+              echo "::error::Manual publishes must run from main"
+              exit 1
+            fi
+          elif [ "$GITHUB_REF" != "refs/tags/v$version" ]; then
+            echo "::error::Expected a tag matching package.json (v$version)"
+            exit 1
+          fi
+
+          package="@tridnguyen/fastify-server@$version"
+          if npm view "$package" version 2> "$RUNNER_TEMP/npm-view.log"; then
+            echo "::error::$package is already on npm"
+            exit 1
+          elif ! grep -q 'code E404' "$RUNNER_TEMP/npm-view.log"; then
+            cat "$RUNNER_TEMP/npm-view.log" >&2
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm test -- --no-check-coverage
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm install -g npm@latest
+      - run: npm publish --access public
