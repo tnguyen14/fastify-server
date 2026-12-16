@@ -1,10 +1,9 @@
 const fastify = require("fastify");
-const fastifyJwt = require("@fastify/jwt");
+const fastifyAuth0Api = require("@auth0/auth0-fastify-api").default;
 const fastifySensible = require("@fastify/sensible");
 const fastifyCors = require("@fastify/cors");
 const isCallable = require("is-callable");
 const qs = require("qs");
-const jwksClient = require("jwks-rsa");
 
 function createServer(options) {
   if (!options) {
@@ -12,8 +11,10 @@ function createServer(options) {
   }
   const fastifyOptions = {
     logger: options.logger || {},
-    ignoreTrailingSlash: options.ignoreTrailingSlash || true,
-    querystringParser: (str) => qs.parse(str),
+    routerOptions: {
+      ignoreTrailingSlash: options.ignoreTrailingSlash || true,
+      querystringParser: (str) => qs.parse(str),
+    },
   };
 
   const nojwtCheckRoutes = options.nojwtCheckRoutes || ["/healthcheck"];
@@ -34,58 +35,19 @@ function createServer(options) {
       throw new Error("audience is required");
     }
 
-    const client = jwksClient({
-      cache: true,
-      rateLimit: true,
-      jwksRequestsPerMinute: 5,
-      jwksUri: `https://${options.auth0Domain}/.well-known/jwks.json`,
-    });
-    server.register(fastifyJwt, {
-      secret: async (request, token) => {
-        // token
-        /*
-{
-  header: {
-    alg: 'RS256',
-    typ: 'JWT',
-    kid: 'REJEMEI4MzNBNDVFMTFBRDRGMTFFMkU5RERCRjhEQkJFMDk2NzRCNA'
-  },
-  payload: {
-    iss: 'https://tridnguyen.auth0.com/',
-    sub: 'google-oauth2|102956012089794272878',
-    aud: [
-      'https://lists.cloud.tridnguyen.com',
-      'https://tridnguyen.auth0.com/userinfo'
-    ],
-    iat: 1681053925,
-    exp: 1681140325,
-    azp: 'z3IK464A6PogdpKe0LY0vTaKr6izei2a',
-    scope: 'openid profile email offline_access'
-  },
-  signature: 'vqDsvNiflmMS-....6N24Zw-OkA',
-  input: 'eyJhbGciOiJS...2Nlc3MifQ'
-}
-        */
-
-        const {
-          header: { alg, kid },
-        } = token;
-        // If algorithm is not using RS256, the encryption key is client secret
-        if (alg.startsWith("HS")) {
-          throw new Error("Please pass along Auth0 client secret");
-        }
-        if (alg !== "RS256") {
-          throw new Error("Expecting RS256");
-        }
-        const key = await client.getSigningKey(kid);
-        return key.getPublicKey();
-      },
+    // Verifies RS256 signature against the tenant JWKS, and requires
+    // aud (options.audience), iss (from OIDC discovery), exp and iat.
+    server.register(fastifyAuth0Api, {
+      domain: options.auth0Domain,
       audience: options.audience,
-      issuer: `https://${options.auth0Domain}`,
       algorithms: ["RS256"],
-      decode: { complete: true },
+      // DPoP (RFC 9449) binds a token to a client-held key, sent as
+      // "Authorization: DPoP <token>" plus a signed DPoP proof header.
+      // Our clients only send plain Bearer tokens, so turn it off.
+      dpop: { mode: "disabled" },
     });
 
+    let requireAuth;
     server.addHook("preValidation", async (request, reply) => {
       if (options.shouldPerformJwtCheck != undefined) {
         if (isCallable(options.shouldPerformJwtCheck)) {
@@ -97,18 +59,25 @@ function createServer(options) {
           return;
         }
       }
-      try {
-        if (
-          nojwtCheckRoutes.every((route) => {
-            return !request.url.match(new RegExp(route));
-          })
-        ) {
-          await request.jwtVerify();
-        }
-      } catch (err) {
-        console.error(err);
-        reply.badRequest(err.message || "JWT verification failed");
+      // Routes that never need a token (default: /healthcheck). Unlike
+      // shouldPerformJwtCheck, which consumers pass in, this list has a
+      // default so health checks work without any configuration.
+      if (
+        nojwtCheckRoutes.some((route) => request.url.match(new RegExp(route)))
+      ) {
+        return;
       }
+      // @auth0/auth0-fastify-api's requireAuth() answers a missing token
+      // with 400 invalid_request.
+      // RFC 6750 (and MCP clients) expect 401 with a bare Bearer challenge.
+      if (!request.headers.authorization) {
+        reply.header("WWW-Authenticate", "Bearer");
+        return reply.unauthorized(
+          "No Authorization was found in request.headers"
+        );
+      }
+      requireAuth = requireAuth || server.requireAuth();
+      return requireAuth(request, reply);
     });
   }
   return server;
