@@ -129,9 +129,16 @@ test("jwt claim verification", async (t) => {
     "challenge for missing token has no error code"
   );
 
-  const malformed = await server.inject({
+  const otherScheme = await server.inject({
     url: "/",
     headers: { authorization: "Basic abc" },
+  });
+  t.equal(otherScheme.statusCode, 401, "non-Bearer scheme counts as no token");
+  t.equal(otherScheme.headers["www-authenticate"], "Bearer");
+
+  const malformed = await server.inject({
+    url: "/",
+    headers: { authorization: "Bearer a b" },
   });
   t.equal(malformed.statusCode, 400, "malformed header is a bad request");
   t.equal(

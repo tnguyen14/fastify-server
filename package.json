@@ -17,10 +17,10 @@
   },
   "homepage": "https://github.com/tnguyen14/fastify-server#readme",
   "dependencies": {
-    "@fastify/cors": "^8.2.1",
-    "@fastify/jwt": "^6.7.1",
-    "@fastify/sensible": "^5.2.0",
-    "fastify": "^4.17.0",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/jwt": "^10.2.9",
+    "@fastify/sensible": "^6.0.8",
+    "fastify": "^5.12.10",
     "is-callable": "^1.2.4",
     "jwks-rsa": "^3.0.1",
     "qs": "^6.10.3"

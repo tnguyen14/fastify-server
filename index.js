@@ -12,8 +12,10 @@ function createServer(options) {
   }
   const fastifyOptions = {
     logger: options.logger || {},
-    ignoreTrailingSlash: options.ignoreTrailingSlash || true,
-    querystringParser: (str) => qs.parse(str),
+    routerOptions: {
+      ignoreTrailingSlash: options.ignoreTrailingSlash || true,
+      querystringParser: (str) => qs.parse(str),
+    },
   };
 
   const nojwtCheckRoutes = options.nojwtCheckRoutes || ["/healthcheck"];

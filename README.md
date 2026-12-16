@@ -1,5 +1,7 @@
 ## Simple fastify server
 
+Requires Node.js 20+ and Fastify 5.
+
 ### Usage
 
 ```js
@@ -48,6 +50,6 @@ Tokens must be RS256, signed by a key from the JWKS, with a required, unexpired 
 
 On failure the server responds per RFC 6750:
 
-- No `Authorization` header: `401`, `WWW-Authenticate: Bearer`
-- Malformed `Authorization` header: `400`, `error="invalid_request"`
+- No `Authorization` header, or a non-Bearer scheme: `401`, `WWW-Authenticate: Bearer`
+- Malformed Bearer header (e.g. `Bearer a b`): `400`, `error="invalid_request"`
 - Token fails verification (bad signature, expired, wrong `aud` or `iss`): `401`, `error="invalid_token"`
