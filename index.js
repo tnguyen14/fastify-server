@@ -37,15 +37,51 @@ function createServer(options) {
 
     // Verifies RS256 signature against the tenant JWKS, and requires
     // aud (options.audience), iss (from OIDC discovery), exp and iat.
-    server.register(fastifyAuth0Api, {
+    const pluginOptions = (audience) => ({
       domain: options.auth0Domain,
-      audience: options.audience,
+      audience,
       algorithms: ["RS256"],
       // DPoP (RFC 9449) binds a token to a client-held key, sent as
       // "Authorization: DPoP <token>" plus a signed DPoP proof header.
       // Our clients only send plain Bearer tokens, so turn it off.
       dpop: { mode: "disabled" },
     });
+    server.register(fastifyAuth0Api, pluginOptions(options.audience));
+
+    // Extra protected resources, each with its own audience and required
+    // scopes, matched by route path prefix. The Auth0 plugin takes one
+    // audience per registration, so each one is registered in its own
+    // encapsulated context and its requireAuth handler is kept here.
+    const resources = (options.resources || []).map((resource) => {
+      if (!resource.prefix || !resource.prefix.startsWith("/")) {
+        throw new Error("resources[].prefix must start with /");
+      }
+      if (!resource.audience) {
+        throw new Error("resources[].audience is required");
+      }
+      return { ...resource, prefix: resource.prefix.replace(/\/+$/, "") };
+    });
+    for (const resource of resources) {
+      server.register(async (child) => {
+        child.register(fastifyAuth0Api, pluginOptions(resource.audience));
+        child.register(async (inner) => {
+          resource.requireAuth = inner.requireAuth({
+            scopes: resource.scopes,
+          });
+        });
+      });
+    }
+
+    function findResource(request) {
+      const route = request.routeOptions.url;
+      if (!route) {
+        return undefined;
+      }
+      return resources.find(
+        ({ prefix }) =>
+          prefix === "" || route === prefix || route.startsWith(`${prefix}/`)
+      );
+    }
 
     let requireAuth;
     server.addHook("preValidation", async (request, reply) => {
@@ -75,6 +111,10 @@ function createServer(options) {
         return reply.unauthorized(
           "No Authorization was found in request.headers"
         );
+      }
+      const resource = findResource(request);
+      if (resource) {
+        return resource.requireAuth(request, reply);
       }
       requireAuth = requireAuth || server.requireAuth();
       return requireAuth(request, reply);

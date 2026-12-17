@@ -41,6 +41,7 @@ start();
 - `options.ignoreTrailingSlash`: boolean. Defaults to `true`.
 - `options.auth0Domain`: string. Required unless `shouldPerformJwtCheck` is `false`.
 - `options.audience`: string. Required unless `shouldPerformJwtCheck` is `false`. Should be the Auth0 API identifier (e.g. `https://your-api.example.com`).
+- `options.resources`: array. Optional. Extra protected resources, each verified against its own audience instead of `options.audience`: `[{ prefix: "/mcp", audience: "https://api.example.com/mcp", scopes: ["read:list"] }]`. A route matches when its path equals `prefix` or starts with `prefix/`. `scopes` (optional) must all be present in the token's `scope`, otherwise the response is `403` with `error="insufficient_scope"`. Routes outside every prefix keep using `options.audience` with no scope check.
 - `options.allowedOrigins`: array. Defaults to `[]`.
 - `options.shouldPerformJwtCheck`: boolean or a function. If a function, it should return `true` if jwt validation is needed, `false` otherwise. Default to validate JWT.
 
