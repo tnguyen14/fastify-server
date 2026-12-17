@@ -64,10 +64,9 @@ function createServer(options) {
     for (const resource of resources) {
       server.register(async (child) => {
         child.register(fastifyAuth0Api, pluginOptions(resource.audience));
-        child.register(async (inner) => {
-          resource.requireAuth = inner.requireAuth({
-            scopes: resource.scopes,
-          });
+        // requireAuth is only decorated once the plugin above has loaded
+        child.after(() => {
+          resource.requireAuth = child.requireAuth({ scopes: resource.scopes });
         });
       });
     }
