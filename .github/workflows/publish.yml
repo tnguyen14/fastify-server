@@ -1,10 +1,15 @@
 name: Publish to npm
 
-# Configure npm trusted publishing for tnguyen14/fastify-server and publish.yml.
-# Push a v<package.json version> tag or run manually from main.
+# Publishes with npm trusted publishing (OIDC): no NPM_TOKEN secret.
+# Release flow: bump "version" in package.json in a PR and merge it.
+# Every push to main runs this workflow; if that version is not on npm
+# yet, it tests, publishes it and pushes the matching v<version> tag.
+# Pushes that don't change the version are skipped.
+# "Run workflow" in the Actions tab does the same from main.
 on:
   push:
-    tags: ['v*']
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -15,8 +20,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  verify:
+  check:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,45 +33,54 @@ jobs:
         with:
           node-version: 24
 
-      - name: Check release ref and version
+      - name: Check version
+        id: version
         run: |
-          version=$(node -p "require('./package.json').version")
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            if [ "$GITHUB_REF" != refs/heads/main ]; then
-              echo "::error::Manual publishes must run from main"
-              exit 1
-            fi
-          elif [ "$GITHUB_REF" != "refs/tags/v$version" ]; then
-            echo "::error::Expected a tag matching package.json (v$version)"
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Publishes only run from main (got $GITHUB_REF_NAME)"
             exit 1
           fi
-
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           package="@tridnguyen/fastify-server@$version"
           if npm view "$package" version 2> "$RUNNER_TEMP/npm-view.log"; then
-            echo "::error::$package is already on npm"
-            exit 1
-          elif ! grep -q 'code E404' "$RUNNER_TEMP/npm-view.log"; then
+            echo "$package is already on npm; nothing to publish."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif grep -q 'code E404' "$RUNNER_TEMP/npm-view.log"; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
             cat "$RUNNER_TEMP/npm-view.log" >&2
             exit 1
           fi
 
-      - run: npm ci
-      - run: npm test -- --no-check-coverage
-
   publish:
-    needs: verify
+    needs: check
+    if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       id-token: write
     steps:
       - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
+
+      - run: npm ci
+      - run: npm test -- --no-check-coverage
+
       - run: npm install -g npm@latest
       - run: npm publish --access public
+
+      - name: Tag release
+        env:
+          TAG: v${{ needs.check.outputs.version }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "Tag $TAG already exists"
+          else
+            git tag "$TAG"
+            git push origin "$TAG"
+          fi
