@@ -21,6 +21,26 @@ test("create server pino-pretty", (t) => {
   t.end();
 });
 
+test("cors preflight allows PATCH and DELETE", async (t) => {
+  const origin = "https://example.com";
+  const server = fastifyServer({
+    shouldPerformJwtCheck: false,
+    logger: false,
+    allowedOrigins: [origin],
+  });
+  server.patch("/item", async () => ({}));
+  for (const method of ["PUT", "PATCH", "DELETE"]) {
+    const res = await server.inject({
+      method: "OPTIONS",
+      url: "/item",
+      headers: { origin, "access-control-request-method": method },
+    });
+    t.equal(res.statusCode, 204);
+    t.match(res.headers["access-control-allow-methods"], method);
+  }
+  await server.close();
+});
+
 function base64url(value) {
   return Buffer.from(JSON.stringify(value)).toString("base64url");
 }

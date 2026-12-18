@@ -25,6 +25,9 @@ function createServer(options) {
   server.register(fastifySensible);
   server.register(fastifyCors, {
     origin: allowedOrigins,
+    // @fastify/cors 11 defaults to GET,HEAD,POST, which fails
+    // browser preflights for PUT, PATCH and DELETE
+    methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"],
   });
 
   if (options.shouldPerformJwtCheck != false) {
