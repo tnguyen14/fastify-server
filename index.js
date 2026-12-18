@@ -53,8 +53,10 @@ function createServer(options) {
     // audience per registration, so each one is registered in its own
     // encapsulated context and its requireAuth handler is kept here.
     const resources = (options.resources || []).map((resource) => {
-      if (!resource.prefix || !resource.prefix.startsWith("/")) {
-        throw new Error("resources[].prefix must start with /");
+      if (!/^\/[^/]/.test(resource.prefix || "")) {
+        throw new Error(
+          "resources[].prefix must start with / and name a path, e.g. /mcp"
+        );
       }
       if (!resource.audience) {
         throw new Error("resources[].audience is required");
@@ -64,21 +66,25 @@ function createServer(options) {
     for (const resource of resources) {
       server.register(async (child) => {
         child.register(fastifyAuth0Api, pluginOptions(resource.audience));
-        // requireAuth is only decorated once the plugin above has loaded
+        // Each registration builds its own verifier for resource.audience.
+        // child.requireAuth only exists once the plugin above has loaded,
+        // so grab it (with this resource's scopes) in after().
         child.after(() => {
           resource.requireAuth = child.requireAuth({ scopes: resource.scopes });
         });
       });
     }
 
+    // The preValidation hook below runs for every route. This picks the
+    // resource whose prefix covers the matched route path (e.g. /mcp or
+    // /mcp/:id, but not /mcpx), or undefined for the default audience.
     function findResource(request) {
       const route = request.routeOptions.url;
       if (!route) {
         return undefined;
       }
       return resources.find(
-        ({ prefix }) =>
-          prefix === "" || route === prefix || route.startsWith(`${prefix}/`)
+        ({ prefix }) => route === prefix || route.startsWith(`${prefix}/`)
       );
     }
 

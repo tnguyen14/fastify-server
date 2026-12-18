@@ -246,6 +246,11 @@ test("resources validation", (t) => {
     /prefix must start with/
   );
   t.throws(
+    () =>
+      fastifyServer({ ...base, resources: [{ prefix: "/", audience: "b" }] }),
+    /prefix must start with/
+  );
+  t.throws(
     () => fastifyServer({ ...base, resources: [{ prefix: "/mcp" }] }),
     /audience is required/
   );
