@@ -58,15 +58,18 @@ Verification errors use the plugin's `{ error, error_description }` body.
 
 #### Protected resources
 
-`server.registerResource({ audience, scopes }, plugin, pluginOptions)` registers `plugin` in its own encapsulated context. Its routes, including routes in plugins nested inside it, are verified against `audience` instead of `options.audience`. Every scope in `scopes` (optional) must be present in the token's `scope`, otherwise the response is `403` with `error="insufficient_scope"`. Routes registered outside it keep using `options.audience` with no scope check. `shouldPerformJwtCheck` and `nojwtCheckRoutes` still apply.
+`createServer.protectedResource` is a Fastify plugin. Register it inside your own plugin, and that plugin's routes (including routes in plugins nested inside it) are verified against `audience` instead of `options.audience`. Every scope in `scopes` (optional) must be present in the token's `scope`, otherwise the response is `403` with `error="insufficient_scope"`. Routes outside that plugin keep using `options.audience` with no scope check. `shouldPerformJwtCheck` and `nojwtCheckRoutes` still apply.
 
 ```js
-server.registerResource(
-  { audience: "https://api.example.com/mcp", scopes: ["read:list"] },
-  async (mcp) => {
-    mcp.post("/mcp", handler);
-  }
-);
+const createServer = require("@tridnguyen/fastify-server");
+
+server.register(async (mcp) => {
+  await mcp.register(createServer.protectedResource, {
+    audience: "https://api.example.com/mcp",
+    scopes: ["read:list"],
+  });
+  mcp.post("/mcp", handler);
+});
 ```
 
-When `shouldPerformJwtCheck` is `false`, it registers `plugin` with no checks.
+When `shouldPerformJwtCheck` is `false`, it does nothing.
