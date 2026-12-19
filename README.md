@@ -55,3 +55,21 @@ On failure the server responds per RFC 6750:
 - Token fails verification (bad signature, expired, wrong `aud` or `iss`): `401`, `error="invalid_token"`
 
 Verification errors use the plugin's `{ error, error_description }` body.
+
+#### Protected resources
+
+`createServer.protectedResource` is a Fastify plugin. Register it inside your own plugin, and that plugin's routes (including routes in plugins nested inside it) are verified against `audience` instead of `options.audience`. Every scope in `scopes` (optional) must be present in the token's `scope`, otherwise the response is `403` with `error="insufficient_scope"`. Routes outside that plugin keep using `options.audience` with no scope check. `shouldPerformJwtCheck` and `nojwtCheckRoutes` still apply.
+
+```js
+const createServer = require("@tridnguyen/fastify-server");
+
+server.register(async (mcp) => {
+  await mcp.register(createServer.protectedResource, {
+    audience: "https://api.example.com/mcp",
+    scopes: ["read:list"],
+  });
+  mcp.post("/mcp", handler);
+});
+```
+
+When `shouldPerformJwtCheck` is `false`, it does nothing.
