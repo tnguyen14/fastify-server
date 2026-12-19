@@ -41,7 +41,6 @@ start();
 - `options.ignoreTrailingSlash`: boolean. Defaults to `true`.
 - `options.auth0Domain`: string. Required unless `shouldPerformJwtCheck` is `false`.
 - `options.audience`: string. Required unless `shouldPerformJwtCheck` is `false`. Should be the Auth0 API identifier (e.g. `https://your-api.example.com`).
-- `options.resources`: array. Optional. Extra protected resources, each verified against its own audience instead of `options.audience`: `[{ prefix: "/mcp", audience: "https://api.example.com/mcp", scopes: ["read:list"] }]`. A route matches when its path equals `prefix` or starts with `prefix/`. `scopes` (optional) must all be present in the token's `scope`, otherwise the response is `403` with `error="insufficient_scope"`. Routes outside every prefix keep using `options.audience` with no scope check.
 - `options.allowedOrigins`: array. Defaults to `[]`.
 - `options.shouldPerformJwtCheck`: boolean or a function. If a function, it should return `true` if jwt validation is needed, `false` otherwise. Default to validate JWT.
 
@@ -56,3 +55,18 @@ On failure the server responds per RFC 6750:
 - Token fails verification (bad signature, expired, wrong `aud` or `iss`): `401`, `error="invalid_token"`
 
 Verification errors use the plugin's `{ error, error_description }` body.
+
+#### Protected resources
+
+`server.registerResource({ audience, scopes }, plugin, pluginOptions)` registers `plugin` in its own encapsulated context. Its routes, including routes in plugins nested inside it, are verified against `audience` instead of `options.audience`. Every scope in `scopes` (optional) must be present in the token's `scope`, otherwise the response is `403` with `error="insufficient_scope"`. Routes registered outside it keep using `options.audience` with no scope check. `shouldPerformJwtCheck` and `nojwtCheckRoutes` still apply.
+
+```js
+server.registerResource(
+  { audience: "https://api.example.com/mcp", scopes: ["read:list"] },
+  async (mcp) => {
+    mcp.post("/mcp", handler);
+  }
+);
+```
+
+When `shouldPerformJwtCheck` is `false`, it registers `plugin` with no checks.

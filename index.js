@@ -51,45 +51,37 @@ function createServer(options) {
     });
     server.register(fastifyAuth0Api, pluginOptions(options.audience));
 
-    // Extra protected resources, each with its own audience and required
-    // scopes, matched by route path prefix. The Auth0 plugin takes one
-    // audience per registration, so each one is registered in its own
-    // encapsulated context and its requireAuth handler is kept here.
-    const resources = (options.resources || []).map((resource) => {
-      if (!/^\/[^/]/.test(resource.prefix || "")) {
-        throw new Error(
-          "resources[].prefix must start with / and name a path, e.g. /mcp"
-        );
-      }
-      if (!resource.audience) {
-        throw new Error("resources[].audience is required");
-      }
-      return { ...resource, prefix: resource.prefix.replace(/\/+$/, "") };
-    });
-    for (const resource of resources) {
-      server.register(async (child) => {
-        child.register(fastifyAuth0Api, pluginOptions(resource.audience));
-        // Each registration builds its own verifier for resource.audience.
-        // child.requireAuth only exists once the plugin above has loaded,
-        // so grab it (with this resource's scopes) in after().
-        child.after(() => {
-          resource.requireAuth = child.requireAuth({ scopes: resource.scopes });
-        });
-      });
-    }
+    // A route's config carries the requireAuth of the resource it was
+    // registered under (see registerResource). Routes without one use the
+    // default audience.
+    const kRequireAuth = Symbol("requireAuth");
 
-    // The preValidation hook below runs for every route. This picks the
-    // resource whose prefix covers the matched route path (e.g. /mcp or
-    // /mcp/:id, but not /mcpx), or undefined for the default audience.
-    function findResource(request) {
-      const route = request.routeOptions.url;
-      if (!route) {
-        return undefined;
+    // Registers `plugin` in its own encapsulated context whose routes are
+    // verified against `audience` (and must carry every scope in `scopes`)
+    // instead of options.audience. The Auth0 plugin takes one audience per
+    // registration, so each resource registers its own copy.
+    server.decorate("registerResource", function registerResource(
+      resource,
+      plugin,
+      pluginOpts
+    ) {
+      if (!resource || !resource.audience) {
+        throw new Error("registerResource: audience is required");
       }
-      return resources.find(
-        ({ prefix }) => route === prefix || route.startsWith(`${prefix}/`)
-      );
-    }
+      return this.register(async (child) => {
+        await child.register(fastifyAuth0Api, pluginOptions(resource.audience));
+        const requireAuth = child.requireAuth({ scopes: resource.scopes });
+        // Tag every route registered in this context (and below it)
+        // so the preValidation hook knows which verifier to use.
+        child.addHook("onRoute", (routeOptions) => {
+          routeOptions.config = {
+            ...routeOptions.config,
+            [kRequireAuth]: requireAuth,
+          };
+        });
+        await child.register(plugin, pluginOpts);
+      });
+    });
 
     let requireAuth;
     server.addHook("preValidation", async (request, reply) => {
@@ -120,12 +112,23 @@ function createServer(options) {
           "No Authorization was found in request.headers"
         );
       }
-      const resource = findResource(request);
-      if (resource) {
-        return resource.requireAuth(request, reply);
+      const resourceAuth =
+        request.routeOptions.config &&
+        request.routeOptions.config[kRequireAuth];
+      if (resourceAuth) {
+        return resourceAuth(request, reply);
       }
       requireAuth = requireAuth || server.requireAuth();
       return requireAuth(request, reply);
+    });
+  } else {
+    // No JWT checks at all: resources are plain plugins.
+    server.decorate("registerResource", function registerResource(
+      resource,
+      plugin,
+      pluginOpts
+    ) {
+      return this.register(plugin, pluginOpts);
     });
   }
   return server;
