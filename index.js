@@ -105,6 +105,9 @@ function routesWithAuth(options, routes, routesOptions) {
         return requireAuth(request, reply);
       });
     }
+    // Load the caller's routes inside this context, so the hook above
+    // applies to them. Callers register only routesWithAuth(...), never
+    // `routes` directly, which would put them outside this context.
     await instance.register(routes, routesOptions);
   };
 }
