@@ -38,9 +38,10 @@ test("routesWithAuth validation", async (t) => {
     /routes must be a Fastify plugin/
   );
   t.throws(() => routesWithAuth({}, async () => {}), /audience is required/);
-  const server = fastifyServer({ logger: false });
-  server.register(routesWithAuth({ audience: "a" }, async () => {}));
-  await t.rejects(server.ready(), /createServer needs auth0Domain/);
+  t.throws(
+    () => routesWithAuth({ audience: "a" }, async () => {}),
+    /auth0Domain is required/
+  );
 });
 
 test("cors preflight allows PATCH and DELETE", async (t) => {
@@ -109,11 +110,12 @@ test("jwt claim verification", async (t) => {
   });
 
   const audience = "https://api.example.com";
-  const server = fastifyServer({ logger: false, auth0Domain });
+  const server = fastifyServer({ logger: false });
   server.get("/public", async () => ({ public: true }));
   server.register(
     routesWithAuth(
       {
+        auth0Domain,
         audience,
         shouldPerformJwtCheck: (request) => !request.url.startsWith("/open"),
       },
@@ -223,16 +225,16 @@ test("jwt claim verification", async (t) => {
 
   // Two resources side by side, each with its own audience
   const mcpAudience = "https://api.example.com/mcp";
-  const multi = fastifyServer({ logger: false, auth0Domain });
+  const multi = fastifyServer({ logger: false });
   multi.register(
-    routesWithAuth({ audience }, async (api) => {
+    routesWithAuth({ auth0Domain, audience }, async (api) => {
       api.get("/", async (req) => ({ sub: req.user.sub }));
       api.get("/mcpx", async (req) => ({ sub: req.user.sub }));
     })
   );
   multi.register(
     routesWithAuth(
-      { audience: mcpAudience, scopes: ["read:list"] },
+      { auth0Domain, audience: mcpAudience, scopes: ["read:list"] },
       async (mcp) => {
         mcp.get("/mcp", async (req) => ({ sub: req.user.sub }));
         // routes in nested plugins inherit the resource's check

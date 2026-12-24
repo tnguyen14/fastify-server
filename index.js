@@ -5,10 +5,6 @@ const fastifyCors = require("@fastify/cors");
 const isCallable = require("is-callable");
 const qs = require("qs");
 
-// createServer's auth0Domain, read by routesWithAuth. Child contexts
-// inherit it, so resources don't have to repeat the tenant.
-const kAuth0Domain = Symbol("auth0Domain");
-
 function createServer(options = {}) {
   const fastifyOptions = {
     logger: options.logger || {},
@@ -19,7 +15,6 @@ function createServer(options = {}) {
   };
 
   const server = Fastify(fastifyOptions);
-  server[kAuth0Domain] = options.auth0Domain;
 
   server.register(fastifySensible);
   server.register(fastifyCors, {
@@ -55,18 +50,17 @@ function routesWithAuth(authOptions, routes) {
   if (checkJwt && !authOptions.audience) {
     throw new Error("routesWithAuth: audience is required");
   }
+  if (checkJwt && !authOptions.auth0Domain) {
+    throw new Error("routesWithAuth: auth0Domain is required");
+  }
   const nojwtCheckRoutes = authOptions.nojwtCheckRoutes || ["/healthcheck"];
 
   return async function routesWithAuthPlugin(fastify, routesOptions) {
     if (checkJwt) {
-      const domain = fastify[kAuth0Domain];
-      if (!domain) {
-        throw new Error("routesWithAuth: createServer needs auth0Domain");
-      }
       // Verifies RS256 signature against the tenant JWKS, and requires
       // aud (authOptions.audience), iss (from OIDC discovery), exp and iat.
       await fastify.register(auth0FastifyApi, {
-        domain,
+        domain: authOptions.auth0Domain,
         audience: authOptions.audience,
         algorithms: ["RS256"],
         // DPoP (RFC 9449) binds a token to a client-held key, sent as

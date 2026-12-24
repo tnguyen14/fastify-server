@@ -9,8 +9,9 @@ require("dotenv").config();
 
 const { createServer, routesWithAuth } = require("@tridnguyen/fastify-server");
 
+const auth0Domain = "tridnguyen.auth0.com";
+
 const server = createServer({
-  auth0Domain: "tridnguyen.auth0.com",
   allowedOrigins: [
     "https://subdomain.tridnguyen.com",
     "https://tridnguyen.com",
@@ -23,7 +24,7 @@ server.get("/healthcheck", async () => ({ ok: true }));
 // Routes inside a resource need a token for its audience
 server.register(
   routesWithAuth(
-    { audience: "https://example-api.tridnguyen.com" },
+    { auth0Domain, audience: "https://example-api.tridnguyen.com" },
     require("./routes")
   )
 );
@@ -53,7 +54,6 @@ Sets up logging, CORS and `@fastify/sensible`. It does no token checks on its ow
 - `options.logger`: boolean or pino options. Defaults to `{}`.
 - `options.ignoreTrailingSlash`: boolean. Defaults to `true`.
 - `options.allowedOrigins`: array. Defaults to `[]`.
-- `options.auth0Domain`: string. The Auth0 tenant that every resource on this server verifies tokens against. Required if the server has a resource that checks tokens.
 
 #### `routesWithAuth(authOptions, routes)`
 
@@ -61,11 +61,11 @@ Returns a Fastify plugin to pass to `server.register()`. `routes` is a Fastify p
 
 ```js
 server.register(
-  routesWithAuth({ audience: API_AUDIENCE }, require("./routes"))
+  routesWithAuth({ auth0Domain, audience: API_AUDIENCE }, require("./routes"))
 );
 server.register(
   routesWithAuth(
-    { audience: MCP_AUDIENCE, scopes: ["read:list"] },
+    { auth0Domain, audience: MCP_AUDIENCE, scopes: ["read:list"] },
     async (mcp) => {
       mcp.post("/mcp", handler);
     }
@@ -73,6 +73,7 @@ server.register(
 );
 ```
 
+- `authOptions.auth0Domain`: string. Required unless `shouldPerformJwtCheck` is `false`. The Auth0 tenant that issues the tokens (e.g. `tridnguyen.auth0.com`).
 - `authOptions.audience`: string. Required unless `shouldPerformJwtCheck` is `false`. The Auth0 API identifier (e.g. `https://your-api.example.com`).
 - `authOptions.scopes`: array. Optional. Every scope listed must be in the token's `scope`, otherwise the response is `403` with `error="insufficient_scope"`.
 - `authOptions.shouldPerformJwtCheck`: boolean or a function. If a function, it should return `true` if the request needs a token, `false` otherwise. `false` turns off token checks for the resource. Defaults to checking.
@@ -93,7 +94,7 @@ Verification errors use the plugin's `{ error, error_description }` body.
 
 ### Migrating from 6.x
 
-The module now exports `{ createServer, routesWithAuth }` instead of a function. `audience`, `shouldPerformJwtCheck` and `nojwtCheckRoutes` move from `createServer` to `routesWithAuth`, and routes that need a token go inside a resource:
+The module now exports `{ createServer, routesWithAuth }` instead of a function. `auth0Domain`, `audience`, `shouldPerformJwtCheck` and `nojwtCheckRoutes` move from `createServer` to `routesWithAuth`, and routes that need a token go inside a resource:
 
 ```js
 // 6.x
@@ -101,9 +102,12 @@ const server = createServer({ auth0Domain, audience, shouldPerformJwtCheck });
 server.register(require("./routes"));
 
 // 7.x
-const server = createServer({ auth0Domain });
+const server = createServer();
 server.register(
-  routesWithAuth({ audience, shouldPerformJwtCheck }, require("./routes"))
+  routesWithAuth(
+    { auth0Domain, audience, shouldPerformJwtCheck },
+    require("./routes")
+  )
 );
 ```
 
