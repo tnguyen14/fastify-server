@@ -32,7 +32,7 @@ test("resource with shouldPerformJwtCheck false has no token check", async (t) =
 });
 
 test("routesWithAuth validation", async (t) => {
-  t.throws(() => routesWithAuth(), /options cannot be empty/);
+  t.throws(() => routesWithAuth(), /authOptions cannot be empty/);
   t.throws(
     () => routesWithAuth({ audience: "a" }),
     /routes must be a Fastify plugin/

@@ -34,7 +34,7 @@ function createServer(options = {}) {
 
 // Returns a Fastify plugin. Register it on the server, and every route
 // that `routes` registers (including nested plugins) requires a token
-// issued for `options.audience`. Routes outside it have no token check.
+// issued for `authOptions.audience`. Routes outside it have no token check.
 //
 //   server.register(
 //     routesWithAuth({ audience, scopes: ["read:list"] }, async (mcp) => {
@@ -44,18 +44,18 @@ function createServer(options = {}) {
 //
 // The Auth0 plugin takes one audience per registration, so each resource
 // registers its own copy in its own encapsulated context.
-function routesWithAuth(options, routes) {
-  if (!options) {
-    throw new Error("routesWithAuth: options cannot be empty");
+function routesWithAuth(authOptions, routes) {
+  if (!authOptions) {
+    throw new Error("routesWithAuth: authOptions cannot be empty");
   }
   if (typeof routes != "function") {
     throw new Error("routesWithAuth: routes must be a Fastify plugin");
   }
-  const checkJwt = options.shouldPerformJwtCheck != false;
-  if (checkJwt && !options.audience) {
+  const checkJwt = authOptions.shouldPerformJwtCheck != false;
+  if (checkJwt && !authOptions.audience) {
     throw new Error("routesWithAuth: audience is required");
   }
-  const nojwtCheckRoutes = options.nojwtCheckRoutes || ["/healthcheck"];
+  const nojwtCheckRoutes = authOptions.nojwtCheckRoutes || ["/healthcheck"];
 
   return async function routesWithAuthPlugin(fastify, routesOptions) {
     if (checkJwt) {
@@ -64,10 +64,10 @@ function routesWithAuth(options, routes) {
         throw new Error("routesWithAuth: createServer needs auth0Domain");
       }
       // Verifies RS256 signature against the tenant JWKS, and requires
-      // aud (options.audience), iss (from OIDC discovery), exp and iat.
+      // aud (authOptions.audience), iss (from OIDC discovery), exp and iat.
       await fastify.register(auth0FastifyApi, {
         domain,
-        audience: options.audience,
+        audience: authOptions.audience,
         algorithms: ["RS256"],
         // DPoP (RFC 9449) binds a token to a client-held key, sent as
         // "Authorization: DPoP <token>" plus a signed DPoP proof header.
@@ -76,12 +76,12 @@ function routesWithAuth(options, routes) {
       });
       // Every scope listed must be in the token's scope claim, otherwise
       // 403 insufficient_scope.
-      const requireAuth = fastify.requireAuth({ scopes: options.scopes });
+      const requireAuth = fastify.requireAuth({ scopes: authOptions.scopes });
 
       fastify.addHook("preValidation", async (request, reply) => {
         if (
-          isCallable(options.shouldPerformJwtCheck) &&
-          !options.shouldPerformJwtCheck(request)
+          isCallable(authOptions.shouldPerformJwtCheck) &&
+          !authOptions.shouldPerformJwtCheck(request)
         ) {
           return;
         }

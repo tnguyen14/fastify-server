@@ -55,9 +55,9 @@ Sets up logging, CORS and `@fastify/sensible`. It does no token checks on its ow
 - `options.allowedOrigins`: array. Defaults to `[]`.
 - `options.auth0Domain`: string. The Auth0 tenant that every resource on this server verifies tokens against. Required if the server has a resource that checks tokens.
 
-#### `routesWithAuth(options, routes)`
+#### `routesWithAuth(authOptions, routes)`
 
-Returns a Fastify plugin to pass to `server.register()`. `routes` is a Fastify plugin. Options given to `server.register()` are passed on to it: `server.register(routesWithAuth({ audience }, routes), routesOptions)`. Its routes, including routes in plugins nested inside it, require a token for `options.audience`. Each resource has its own encapsulated context, so several resources with different audiences can sit side by side:
+Returns a Fastify plugin to pass to `server.register()`. `routes` is a Fastify plugin. Options given to `server.register()` are passed on to it: `server.register(routesWithAuth({ audience }, routes), routesOptions)`. Its routes, including routes in plugins nested inside it, require a token for `authOptions.audience`. Each resource has its own encapsulated context, so several resources with different audiences can sit side by side:
 
 ```js
 server.register(
@@ -73,10 +73,10 @@ server.register(
 );
 ```
 
-- `options.audience`: string. Required unless `shouldPerformJwtCheck` is `false`. The Auth0 API identifier (e.g. `https://your-api.example.com`).
-- `options.scopes`: array. Optional. Every scope listed must be in the token's `scope`, otherwise the response is `403` with `error="insufficient_scope"`.
-- `options.shouldPerformJwtCheck`: boolean or a function. If a function, it should return `true` if the request needs a token, `false` otherwise. `false` turns off token checks for the resource. Defaults to checking.
-- `options.nojwtCheckRoutes`: array of regex strings matched against the URL. Defaults to `["/healthcheck"]`.
+- `authOptions.audience`: string. Required unless `shouldPerformJwtCheck` is `false`. The Auth0 API identifier (e.g. `https://your-api.example.com`).
+- `authOptions.scopes`: array. Optional. Every scope listed must be in the token's `scope`, otherwise the response is `403` with `error="insufficient_scope"`.
+- `authOptions.shouldPerformJwtCheck`: boolean or a function. If a function, it should return `true` if the request needs a token, `false` otherwise. `false` turns off token checks for the resource. Defaults to checking.
+- `authOptions.nojwtCheckRoutes`: array of regex strings matched against the URL. Defaults to `["/healthcheck"]`.
 
 #### Token verification
 
