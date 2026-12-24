@@ -18,19 +18,6 @@ test("create server pino-pretty", (t) => {
   t.end();
 });
 
-test("resource with shouldPerformJwtCheck false has no token check", async (t) => {
-  const server = fastifyServer({ logger: false });
-  server.register(
-    routesWithAuth({ shouldPerformJwtCheck: false }, async (api, opts) => {
-      api.get("/item", async () => ({ name: opts.name }));
-    }),
-    { name: "item" }
-  );
-  const res = await server.inject({ url: "/item" });
-  t.equal(res.statusCode, 200, "register options reach routes");
-  t.same(res.json(), { name: "item" });
-});
-
 test("routesWithAuth validation", async (t) => {
   t.throws(() => routesWithAuth(), /authOptions cannot be empty/);
   t.throws(
@@ -119,12 +106,13 @@ test("jwt claim verification", async (t) => {
         audience,
         shouldPerformJwtCheck: (request) => !request.url.startsWith("/open"),
       },
-      async (api) => {
+      async (api, opts) => {
         api.get("/", async (request) => ({ sub: request.user.sub }));
-        api.get("/open", async () => ({ open: true }));
+        api.get("/open", async () => ({ name: opts.name }));
         api.get("/healthcheck", async () => ({ ok: true }));
       }
-    )
+    ),
+    { name: "api" }
   );
   t.teardown(() => server.close());
 
@@ -215,6 +203,11 @@ test("jwt claim verification", async (t) => {
   t.equal(garbage.statusCode, 401, "rejects unparseable token");
   t.ok(isInvalidToken(garbage));
 
+  t.same(
+    (await server.inject({ url: "/open" })).json(),
+    { name: "api" },
+    "server.register options reach routes"
+  );
   for (const url of ["/public", "/open", "/healthcheck"]) {
     t.equal(
       (await server.inject({ url })).statusCode,

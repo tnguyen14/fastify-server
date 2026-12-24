@@ -49,7 +49,7 @@ start();
 
 #### `createServer(options)`
 
-Sets up logging, CORS and `@fastify/sensible`. It does no token checks on its own.
+Sets up logging, CORS and `@fastify/sensible`.
 
 - `options.logger`: boolean or pino options. Defaults to `{}`.
 - `options.ignoreTrailingSlash`: boolean. Defaults to `true`.
@@ -70,10 +70,10 @@ server.register(
 );
 ```
 
-- `authOptions.auth0Domain`: string. Required unless `shouldPerformJwtCheck` is `false`. The Auth0 tenant that issues the tokens (e.g. `tridnguyen.auth0.com`).
-- `authOptions.audience`: string. Required unless `shouldPerformJwtCheck` is `false`. The Auth0 API identifier (e.g. `https://your-api.example.com`).
+- `authOptions.auth0Domain`: string. Required. The Auth0 tenant that issues the tokens (e.g. `tridnguyen.auth0.com`).
+- `authOptions.audience`: string. Required. The Auth0 API identifier (e.g. `https://your-api.example.com`).
 - `authOptions.scopes`: array. Optional. Every scope listed must be in the token's `scope`, otherwise the response is `403` with `error="insufficient_scope"`.
-- `authOptions.shouldPerformJwtCheck`: boolean or a function. If a function, it should return `true` if the request needs a token, `false` otherwise. `false` turns off token checks for the resource. Defaults to checking.
+- `authOptions.shouldPerformJwtCheck`: function. Optional. Called with the request; return `false` to let that request through without a token. Routes that never need a token can be registered directly on the server instead.
 - `authOptions.nojwtCheckRoutes`: array of regex strings matched against the URL. Defaults to `["/healthcheck"]`.
 
 #### Token verification

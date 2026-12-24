@@ -2,7 +2,6 @@ const Fastify = require("fastify");
 const auth0FastifyApi = require("@auth0/auth0-fastify-api").default;
 const fastifySensible = require("@fastify/sensible");
 const fastifyCors = require("@fastify/cors");
-const isCallable = require("is-callable");
 const qs = require("qs");
 
 function createServer(options = {}) {
@@ -46,59 +45,56 @@ function routesWithAuth(authOptions, routes) {
   if (typeof routes != "function") {
     throw new Error("routesWithAuth: routes must be a Fastify plugin");
   }
-  const checkJwt = authOptions.shouldPerformJwtCheck != false;
-  if (checkJwt && !authOptions.audience) {
+  if (!authOptions.audience) {
     throw new Error("routesWithAuth: audience is required");
   }
-  if (checkJwt && !authOptions.auth0Domain) {
+  if (!authOptions.auth0Domain) {
     throw new Error("routesWithAuth: auth0Domain is required");
   }
   const nojwtCheckRoutes = authOptions.nojwtCheckRoutes || ["/healthcheck"];
 
   return async function routesWithAuthPlugin(fastify, routesOptions) {
-    if (checkJwt) {
-      // Verifies RS256 signature against the tenant JWKS, and requires
-      // aud (authOptions.audience), iss (from OIDC discovery), exp and iat.
-      await fastify.register(auth0FastifyApi, {
-        domain: authOptions.auth0Domain,
-        audience: authOptions.audience,
-        algorithms: ["RS256"],
-        // DPoP (RFC 9449) binds a token to a client-held key, sent as
-        // "Authorization: DPoP <token>" plus a signed DPoP proof header.
-        // Our clients only send plain Bearer tokens, so turn it off.
-        dpop: { mode: "disabled" },
-      });
-      // Every scope listed must be in the token's scope claim, otherwise
-      // 403 insufficient_scope.
-      const requireAuth = fastify.requireAuth({ scopes: authOptions.scopes });
+    // Verifies RS256 signature against the tenant JWKS, and requires
+    // aud (authOptions.audience), iss (from OIDC discovery), exp and iat.
+    await fastify.register(auth0FastifyApi, {
+      domain: authOptions.auth0Domain,
+      audience: authOptions.audience,
+      algorithms: ["RS256"],
+      // DPoP (RFC 9449) binds a token to a client-held key, sent as
+      // "Authorization: DPoP <token>" plus a signed DPoP proof header.
+      // Our clients only send plain Bearer tokens, so turn it off.
+      dpop: { mode: "disabled" },
+    });
+    // Every scope listed must be in the token's scope claim, otherwise
+    // 403 insufficient_scope.
+    const requireAuth = fastify.requireAuth({ scopes: authOptions.scopes });
 
-      fastify.addHook("preValidation", async (request, reply) => {
-        if (
-          isCallable(authOptions.shouldPerformJwtCheck) &&
-          !authOptions.shouldPerformJwtCheck(request)
-        ) {
-          return;
-        }
-        // Routes that never need a token (default: /healthcheck). Unlike
-        // shouldPerformJwtCheck, which consumers pass in, this list has a
-        // default so health checks work without any configuration.
-        if (
-          nojwtCheckRoutes.some((route) => request.url.match(new RegExp(route)))
-        ) {
-          return;
-        }
-        // @auth0/auth0-fastify-api's requireAuth() answers a missing token
-        // with 400 invalid_request.
-        // RFC 6750 (and MCP clients) expect 401 with a bare Bearer challenge.
-        if (!request.headers.authorization) {
-          reply.header("WWW-Authenticate", "Bearer");
-          return reply.unauthorized(
-            "No Authorization was found in request.headers"
-          );
-        }
-        return requireAuth(request, reply);
-      });
-    }
+    fastify.addHook("preValidation", async (request, reply) => {
+      if (
+        authOptions.shouldPerformJwtCheck &&
+        !authOptions.shouldPerformJwtCheck(request)
+      ) {
+        return;
+      }
+      // Routes that never need a token (default: /healthcheck). Unlike
+      // shouldPerformJwtCheck, which consumers pass in, this list has a
+      // default so health checks work without any configuration.
+      if (
+        nojwtCheckRoutes.some((route) => request.url.match(new RegExp(route)))
+      ) {
+        return;
+      }
+      // @auth0/auth0-fastify-api's requireAuth() answers a missing token
+      // with 400 invalid_request.
+      // RFC 6750 (and MCP clients) expect 401 with a bare Bearer challenge.
+      if (!request.headers.authorization) {
+        reply.header("WWW-Authenticate", "Bearer");
+        return reply.unauthorized(
+          "No Authorization was found in request.headers"
+        );
+      }
+      return requireAuth(request, reply);
+    });
     // Load the caller's routes inside this context, so the hook above
     // applies to them. Callers register only routesWithAuth(...), never
     // `routes` directly, which would put them outside this context.
