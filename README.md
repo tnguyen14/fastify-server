@@ -64,12 +64,9 @@ server.register(
   routesWithAuth({ auth0Domain, audience: API_AUDIENCE }, require("./routes"))
 );
 server.register(
-  routesWithAuth(
-    { auth0Domain, audience: MCP_AUDIENCE, scopes: ["read:list"] },
-    async (mcp) => {
-      mcp.post("/mcp", handler);
-    }
-  )
+  routesWithAuth({ auth0Domain, audience: MCP_AUDIENCE }, async (mcp) => {
+    mcp.post("/mcp", handler);
+  })
 );
 ```
 
