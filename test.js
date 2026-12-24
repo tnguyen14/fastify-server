@@ -1,17 +1,15 @@
 const test = require("tap").test;
 const crypto = require("crypto");
 const fastifyServer = require("./");
+const { createResource } = fastifyServer;
 
 test("create server", (t) => {
-  fastifyServer({
-    shouldPerformJwtCheck: false,
-  });
+  fastifyServer();
   t.end();
 });
 
 test("create server pino-pretty", (t) => {
   fastifyServer({
-    shouldPerformJwtCheck: false,
     logger: {
       transport: {
         target: "pino-pretty",
@@ -21,20 +19,37 @@ test("create server pino-pretty", (t) => {
   t.end();
 });
 
-test("protectedResource is a no-op without JWT checks", async (t) => {
-  const server = fastifyServer({ shouldPerformJwtCheck: false, logger: false });
-  server.register(async (mcp) => {
-    await mcp.register(fastifyServer.protectedResource, { audience: "b" });
-    mcp.get("/mcp", async () => ({ ok: true }));
-  });
-  const res = await server.inject({ url: "/mcp" });
+test("resource with shouldPerformJwtCheck false has no token check", async (t) => {
+  const server = fastifyServer({ logger: false });
+  server.register(
+    createResource(
+      { shouldPerformJwtCheck: false },
+      async (api, opts) => {
+        api.get("/item", async () => ({ name: opts.name }));
+      },
+      { name: "item" }
+    )
+  );
+  const res = await server.inject({ url: "/item" });
   t.equal(res.statusCode, 200);
+  t.same(res.json(), { name: "item" });
+});
+
+test("createResource validation", async (t) => {
+  t.throws(() => createResource(), /options cannot be empty/);
+  t.throws(
+    () => createResource({ audience: "a" }),
+    /routes must be a Fastify plugin/
+  );
+  t.throws(() => createResource({}, async () => {}), /audience is required/);
+  const server = fastifyServer({ logger: false });
+  server.register(createResource({ audience: "a" }, async () => {}));
+  await t.rejects(server.ready(), /auth0Domain is required/);
 });
 
 test("cors preflight allows PATCH and DELETE", async (t) => {
   const origin = "https://example.com";
   const server = fastifyServer({
-    shouldPerformJwtCheck: false,
     logger: false,
     allowedOrigins: [origin],
   });
@@ -98,12 +113,21 @@ test("jwt claim verification", async (t) => {
   });
 
   const audience = "https://api.example.com";
-  const server = fastifyServer({
-    logger: false,
-    auth0Domain,
-    audience,
-  });
-  server.get("/", async (request) => ({ sub: request.user.sub }));
+  const server = fastifyServer({ logger: false, auth0Domain });
+  server.get("/public", async () => ({ public: true }));
+  server.register(
+    createResource(
+      {
+        audience,
+        shouldPerformJwtCheck: (request) => !request.url.startsWith("/open"),
+      },
+      async (api) => {
+        api.get("/", async (request) => ({ sub: request.user.sub }));
+        api.get("/open", async () => ({ open: true }));
+        api.get("/healthcheck", async () => ({ ok: true }));
+      }
+    )
+  );
   t.teardown(() => server.close());
 
   const sign = (payload) => {
@@ -193,26 +217,35 @@ test("jwt claim verification", async (t) => {
   t.equal(garbage.statusCode, 401, "rejects unparseable token");
   t.ok(isInvalidToken(garbage));
 
-  // Per-route resources: their own audience and required scopes
+  for (const url of ["/public", "/open", "/healthcheck"]) {
+    t.equal(
+      (await server.inject({ url })).statusCode,
+      200,
+      `${url} needs no token (outside resource, shouldPerformJwtCheck, nojwtCheckRoutes)`
+    );
+  }
+
+  // Two resources side by side, each with its own audience
   const mcpAudience = "https://api.example.com/mcp";
-  const multi = fastifyServer({
-    logger: false,
-    auth0Domain,
-    audience,
-  });
-  multi.get("/", async (req) => ({ sub: req.user.sub }));
-  multi.get("/mcpx", async (req) => ({ sub: req.user.sub }));
-  multi.register(async (mcp) => {
-    await mcp.register(fastifyServer.protectedResource, {
-      audience: mcpAudience,
-      scopes: ["read:list"],
-    });
-    mcp.get("/mcp", async (req) => ({ sub: req.user.sub }));
-    // routes in nested plugins inherit the resource's verifier
-    mcp.register(async (nested) => {
-      nested.get("/mcp/:id", async (req) => ({ sub: req.user.sub }));
-    });
-  });
+  const multi = fastifyServer({ logger: false, auth0Domain });
+  multi.register(
+    createResource({ audience }, async (api) => {
+      api.get("/", async (req) => ({ sub: req.user.sub }));
+      api.get("/mcpx", async (req) => ({ sub: req.user.sub }));
+    })
+  );
+  multi.register(
+    createResource(
+      { audience: mcpAudience, scopes: ["read:list"] },
+      async (mcp) => {
+        mcp.get("/mcp", async (req) => ({ sub: req.user.sub }));
+        // routes in nested plugins inherit the resource's check
+        mcp.register(async (nested) => {
+          nested.get("/mcp/:id", async (req) => ({ sub: req.user.sub }));
+        });
+      }
+    )
+  );
   t.teardown(() => multi.close());
 
   const call = (url, claims) => {
@@ -245,7 +278,7 @@ test("jwt claim verification", async (t) => {
   t.equal(
     restOnMcp.statusCode,
     401,
-    "default audience is rejected on the resource"
+    "other audience is rejected on the MCP resource"
   );
   t.ok(isInvalidToken(restOnMcp));
 
@@ -256,32 +289,20 @@ test("jwt claim verification", async (t) => {
   t.equal(
     (await call("/", mcpClaims)).statusCode,
     401,
-    "resource audience is rejected elsewhere"
+    "MCP audience is rejected on the REST resource"
   );
   t.equal(
     (await call("/", { aud: audience })).statusCode,
     200,
-    "default routes need no scope"
+    "REST resource needs no scope"
   );
   t.equal(
     (await call("/mcpx", { aud: audience })).statusCode,
     200,
-    "routes outside the resource use the default audience"
+    "other resource keeps its own audience"
   );
 
   const mcpNoToken = await multi.inject({ url: "/mcp" });
   t.equal(mcpNoToken.statusCode, 401, "missing token on resource gets 401");
   t.equal(mcpNoToken.headers["www-authenticate"], "Bearer");
-});
-
-test("protectedResource requires an audience", async (t) => {
-  const server = fastifyServer({
-    logger: false,
-    auth0Domain: "x.auth0.com",
-    audience: "a",
-  });
-  server.register(async (mcp) => {
-    await mcp.register(fastifyServer.protectedResource, {});
-  });
-  await t.rejects(server.ready(), /audience is required/);
 });
