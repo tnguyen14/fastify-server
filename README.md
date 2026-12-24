@@ -18,10 +18,10 @@ const server = createServer({
   ],
 });
 
-// Routes registered directly on the server need no token
+// Routes with no auth check required can be registered directly on the server.
 server.get("/healthcheck", async () => ({ ok: true }));
 
-// Routes inside a resource need a token for its audience
+// Routes that require auth check
 server.register(
   routesWithAuth(
     { auth0Domain, audience: "https://example-api.tridnguyen.com" },
