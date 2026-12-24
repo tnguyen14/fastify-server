@@ -5,7 +5,7 @@ const fastifyCors = require("@fastify/cors");
 const isCallable = require("is-callable");
 const qs = require("qs");
 
-// createServer's auth0Domain, read by createResource. Child contexts
+// createServer's auth0Domain, read by routesWithAuth. Child contexts
 // inherit it, so resources don't have to repeat the tenant.
 const kAuth0Domain = Symbol("auth0Domain");
 
@@ -37,23 +37,23 @@ function createServer(options = {}) {
 // issued for `options.audience`. Routes outside it have no token check.
 //
 //   server.register(
-//     createResource({ audience, scopes: ["read:list"] }, async (mcp) => {
+//     routesWithAuth({ audience, scopes: ["read:list"] }, async (mcp) => {
 //       mcp.post("/mcp", handler);
 //     })
 //   );
 //
 // The Auth0 plugin takes one audience per registration, so each resource
 // registers its own copy in its own encapsulated context.
-function createResource(options, routes, routesOptions) {
+function routesWithAuth(options, routes, routesOptions) {
   if (!options) {
-    throw new Error("createResource: options cannot be empty");
+    throw new Error("routesWithAuth: options cannot be empty");
   }
   if (typeof routes != "function") {
-    throw new Error("createResource: routes must be a Fastify plugin");
+    throw new Error("routesWithAuth: routes must be a Fastify plugin");
   }
   const checkJwt = options.shouldPerformJwtCheck != false;
   if (checkJwt && !options.audience) {
-    throw new Error("createResource: audience is required");
+    throw new Error("routesWithAuth: audience is required");
   }
   const nojwtCheckRoutes = options.nojwtCheckRoutes || ["/healthcheck"];
 
@@ -61,7 +61,7 @@ function createResource(options, routes, routesOptions) {
     if (checkJwt) {
       const domain = instance[kAuth0Domain];
       if (!domain) {
-        throw new Error("createResource: createServer needs auth0Domain");
+        throw new Error("routesWithAuth: createServer needs auth0Domain");
       }
       // Verifies RS256 signature against the tenant JWKS, and requires
       // aud (options.audience), iss (from OIDC discovery), exp and iat.
@@ -109,4 +109,4 @@ function createResource(options, routes, routesOptions) {
   };
 }
 
-module.exports = { createServer, createResource };
+module.exports = { createServer, routesWithAuth };

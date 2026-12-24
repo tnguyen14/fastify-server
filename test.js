@@ -1,6 +1,6 @@
 const test = require("tap").test;
 const crypto = require("crypto");
-const { createServer: fastifyServer, createResource } = require("./");
+const { createServer: fastifyServer, routesWithAuth } = require("./");
 
 test("create server", (t) => {
   fastifyServer();
@@ -21,7 +21,7 @@ test("create server pino-pretty", (t) => {
 test("resource with shouldPerformJwtCheck false has no token check", async (t) => {
   const server = fastifyServer({ logger: false });
   server.register(
-    createResource(
+    routesWithAuth(
       { shouldPerformJwtCheck: false },
       async (api, opts) => {
         api.get("/item", async () => ({ name: opts.name }));
@@ -34,15 +34,15 @@ test("resource with shouldPerformJwtCheck false has no token check", async (t) =
   t.same(res.json(), { name: "item" });
 });
 
-test("createResource validation", async (t) => {
-  t.throws(() => createResource(), /options cannot be empty/);
+test("routesWithAuth validation", async (t) => {
+  t.throws(() => routesWithAuth(), /options cannot be empty/);
   t.throws(
-    () => createResource({ audience: "a" }),
+    () => routesWithAuth({ audience: "a" }),
     /routes must be a Fastify plugin/
   );
-  t.throws(() => createResource({}, async () => {}), /audience is required/);
+  t.throws(() => routesWithAuth({}, async () => {}), /audience is required/);
   const server = fastifyServer({ logger: false });
-  server.register(createResource({ audience: "a" }, async () => {}));
+  server.register(routesWithAuth({ audience: "a" }, async () => {}));
   await t.rejects(server.ready(), /createServer needs auth0Domain/);
 });
 
@@ -115,7 +115,7 @@ test("jwt claim verification", async (t) => {
   const server = fastifyServer({ logger: false, auth0Domain });
   server.get("/public", async () => ({ public: true }));
   server.register(
-    createResource(
+    routesWithAuth(
       {
         audience,
         shouldPerformJwtCheck: (request) => !request.url.startsWith("/open"),
@@ -228,13 +228,13 @@ test("jwt claim verification", async (t) => {
   const mcpAudience = "https://api.example.com/mcp";
   const multi = fastifyServer({ logger: false, auth0Domain });
   multi.register(
-    createResource({ audience }, async (api) => {
+    routesWithAuth({ audience }, async (api) => {
       api.get("/", async (req) => ({ sub: req.user.sub }));
       api.get("/mcpx", async (req) => ({ sub: req.user.sub }));
     })
   );
   multi.register(
-    createResource(
+    routesWithAuth(
       { audience: mcpAudience, scopes: ["read:list"] },
       async (mcp) => {
         mcp.get("/mcp", async (req) => ({ sub: req.user.sub }));

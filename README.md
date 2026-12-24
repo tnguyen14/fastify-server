@@ -7,7 +7,7 @@ Requires Node.js 20+ and Fastify 5. JWT verification uses [`@auth0/auth0-fastify
 ```js
 require("dotenv").config();
 
-const { createServer, createResource } = require("@tridnguyen/fastify-server");
+const { createServer, routesWithAuth } = require("@tridnguyen/fastify-server");
 
 const server = createServer({
   auth0Domain: "tridnguyen.auth0.com",
@@ -22,7 +22,7 @@ server.get("/healthcheck", async () => ({ ok: true }));
 
 // Routes inside a resource need a token for its audience
 server.register(
-  createResource(
+  routesWithAuth(
     { audience: "https://example-api.tridnguyen.com" },
     require("./routes")
   )
@@ -55,16 +55,16 @@ Sets up logging, CORS and `@fastify/sensible`. It does no token checks on its ow
 - `options.allowedOrigins`: array. Defaults to `[]`.
 - `options.auth0Domain`: string. The Auth0 tenant that every resource on this server verifies tokens against. Required if the server has a resource that checks tokens.
 
-#### `createResource(options, routes, routesOptions)`
+#### `routesWithAuth(options, routes, routesOptions)`
 
 Returns a Fastify plugin to pass to `server.register()`. `routes` is a Fastify plugin, registered with `routesOptions` (for example `{ prefix: "/v1" }`). Its routes, including routes in plugins nested inside it, require a token for `options.audience`. Each resource has its own encapsulated context, so several resources with different audiences can sit side by side:
 
 ```js
 server.register(
-  createResource({ audience: API_AUDIENCE }, require("./routes"))
+  routesWithAuth({ audience: API_AUDIENCE }, require("./routes"))
 );
 server.register(
-  createResource(
+  routesWithAuth(
     { audience: MCP_AUDIENCE, scopes: ["read:list"] },
     async (mcp) => {
       mcp.post("/mcp", handler);
@@ -93,7 +93,7 @@ Verification errors use the plugin's `{ error, error_description }` body.
 
 ### Migrating from 6.x
 
-The module now exports `{ createServer, createResource }` instead of a function. `audience`, `shouldPerformJwtCheck` and `nojwtCheckRoutes` move from `createServer` to `createResource`, and routes that need a token go inside a resource:
+The module now exports `{ createServer, routesWithAuth }` instead of a function. `audience`, `shouldPerformJwtCheck` and `nojwtCheckRoutes` move from `createServer` to `routesWithAuth`, and routes that need a token go inside a resource:
 
 ```js
 // 6.x
@@ -103,7 +103,7 @@ server.register(require("./routes"));
 // 7.x
 const server = createServer({ auth0Domain });
 server.register(
-  createResource({ audience, shouldPerformJwtCheck }, require("./routes"))
+  routesWithAuth({ audience, shouldPerformJwtCheck }, require("./routes"))
 );
 ```
 
