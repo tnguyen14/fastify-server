@@ -21,16 +21,13 @@ test("create server pino-pretty", (t) => {
 test("resource with shouldPerformJwtCheck false has no token check", async (t) => {
   const server = fastifyServer({ logger: false });
   server.register(
-    routesWithAuth(
-      { shouldPerformJwtCheck: false },
-      async (api, opts) => {
-        api.get("/item", async () => ({ name: opts.name }));
-      },
-      { name: "item" }
-    )
+    routesWithAuth({ shouldPerformJwtCheck: false }, async (api, opts) => {
+      api.get("/item", async () => ({ name: opts.name }));
+    }),
+    { prefix: "/v1", name: "item" }
   );
-  const res = await server.inject({ url: "/item" });
-  t.equal(res.statusCode, 200);
+  const res = await server.inject({ url: "/v1/item" });
+  t.equal(res.statusCode, 200, "register options reach routes, prefix once");
   t.same(res.json(), { name: "item" });
 });
 

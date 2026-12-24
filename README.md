@@ -55,9 +55,9 @@ Sets up logging, CORS and `@fastify/sensible`. It does no token checks on its ow
 - `options.allowedOrigins`: array. Defaults to `[]`.
 - `options.auth0Domain`: string. The Auth0 tenant that every resource on this server verifies tokens against. Required if the server has a resource that checks tokens.
 
-#### `routesWithAuth(options, routes, routesOptions)`
+#### `routesWithAuth(options, routes)`
 
-Returns a Fastify plugin to pass to `server.register()`. `routes` is a Fastify plugin, registered with `routesOptions` (for example `{ prefix: "/v1" }`). Its routes, including routes in plugins nested inside it, require a token for `options.audience`. Each resource has its own encapsulated context, so several resources with different audiences can sit side by side:
+Returns a Fastify plugin to pass to `server.register()`. `routes` is a Fastify plugin. Options given to `server.register()` are passed on to it, and `prefix` applies as usual: `server.register(routesWithAuth({ audience }, routes), { prefix: "/v1" })`. Its routes, including routes in plugins nested inside it, require a token for `options.audience`. Each resource has its own encapsulated context, so several resources with different audiences can sit side by side:
 
 ```js
 server.register(

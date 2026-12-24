@@ -44,7 +44,7 @@ function createServer(options = {}) {
 //
 // The Auth0 plugin takes one audience per registration, so each resource
 // registers its own copy in its own encapsulated context.
-function routesWithAuth(options, routes, routesOptions) {
+function routesWithAuth(options, routes) {
   if (!options) {
     throw new Error("routesWithAuth: options cannot be empty");
   }
@@ -57,7 +57,7 @@ function routesWithAuth(options, routes, routesOptions) {
   }
   const nojwtCheckRoutes = options.nojwtCheckRoutes || ["/healthcheck"];
 
-  return async function routesWithAuthPlugin(authContext) {
+  return async function routesWithAuthPlugin(authContext, routesOptions) {
     if (checkJwt) {
       const domain = authContext[kAuth0Domain];
       if (!domain) {
@@ -108,7 +108,12 @@ function routesWithAuth(options, routes, routesOptions) {
     // Load the caller's routes inside this context, so the hook above
     // applies to them. Callers register only routesWithAuth(...), never
     // `routes` directly, which would put them outside this context.
-    await authContext.register(routes, routesOptions);
+    // server.register(routesWithAuth(...), routesOptions) hands its options
+    // to this plugin. Fastify has already applied `prefix` to authContext,
+    // so leave it out here or it would be applied twice.
+    // eslint-disable-next-line no-unused-vars
+    const { prefix, ...rest } = routesOptions;
+    await authContext.register(routes, rest);
   };
 }
 
