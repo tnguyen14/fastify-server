@@ -46,8 +46,6 @@ async function start() {
 start();
 ```
 
-`require("@tridnguyen/fastify-server")` is also `createServer` itself.
-
 #### `createServer(options)`
 
 Sets up logging, CORS and `@fastify/sensible`. It does no token checks on its own.
@@ -55,7 +53,7 @@ Sets up logging, CORS and `@fastify/sensible`. It does no token checks on its ow
 - `options.logger`: boolean or pino options. Defaults to `{}`.
 - `options.ignoreTrailingSlash`: boolean. Defaults to `true`.
 - `options.allowedOrigins`: array. Defaults to `[]`.
-- `options.auth0Domain`: string. The Auth0 tenant that resources on this server verify tokens against.
+- `options.auth0Domain`: string. The Auth0 tenant that every resource on this server verifies tokens against. Required if the server has a resource that checks tokens.
 
 #### `createResource(options, routes, routesOptions)`
 
@@ -79,7 +77,6 @@ server.register(
 - `options.scopes`: array. Optional. Every scope listed must be in the token's `scope`, otherwise the response is `403` with `error="insufficient_scope"`.
 - `options.shouldPerformJwtCheck`: boolean or a function. If a function, it should return `true` if the request needs a token, `false` otherwise. `false` turns off token checks for the resource. Defaults to checking.
 - `options.nojwtCheckRoutes`: array of regex strings matched against the URL. Defaults to `["/healthcheck"]`.
-- `options.auth0Domain`: string. Defaults to `createServer`'s `auth0Domain`.
 
 #### Token verification
 
@@ -96,7 +93,7 @@ Verification errors use the plugin's `{ error, error_description }` body.
 
 ### Migrating from 6.x
 
-`audience`, `shouldPerformJwtCheck` and `nojwtCheckRoutes` move from `createServer` to `createResource`, and routes that need a token go inside a resource:
+The module now exports `{ createServer, createResource }` instead of a function. `audience`, `shouldPerformJwtCheck` and `nojwtCheckRoutes` move from `createServer` to `createResource`, and routes that need a token go inside a resource:
 
 ```js
 // 6.x

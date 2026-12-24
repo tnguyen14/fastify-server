@@ -1,7 +1,6 @@
 const test = require("tap").test;
 const crypto = require("crypto");
-const fastifyServer = require("./");
-const { createResource } = fastifyServer;
+const { createServer: fastifyServer, createResource } = require("./");
 
 test("create server", (t) => {
   fastifyServer();
@@ -44,7 +43,7 @@ test("createResource validation", async (t) => {
   t.throws(() => createResource({}, async () => {}), /audience is required/);
   const server = fastifyServer({ logger: false });
   server.register(createResource({ audience: "a" }, async () => {}));
-  await t.rejects(server.ready(), /auth0Domain is required/);
+  await t.rejects(server.ready(), /createServer needs auth0Domain/);
 });
 
 test("cors preflight allows PATCH and DELETE", async (t) => {

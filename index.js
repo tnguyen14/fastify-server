@@ -59,11 +59,9 @@ function createResource(options, routes, routesOptions) {
 
   return async function resource(instance) {
     if (checkJwt) {
-      const domain = options.auth0Domain || instance[kAuth0Domain];
+      const domain = instance[kAuth0Domain];
       if (!domain) {
-        throw new Error(
-          "createResource: auth0Domain is required (here or in createServer)"
-        );
+        throw new Error("createResource: createServer needs auth0Domain");
       }
       // Verifies RS256 signature against the tenant JWKS, and requires
       // aud (options.audience), iss (from OIDC discovery), exp and iat.
@@ -111,6 +109,4 @@ function createResource(options, routes, routesOptions) {
   };
 }
 
-module.exports = createServer;
-module.exports.createServer = createServer;
-module.exports.createResource = createResource;
+module.exports = { createServer, createResource };
