@@ -1,4 +1,4 @@
-const fastify = require("fastify");
+const Fastify = require("fastify");
 const auth0FastifyApi = require("@auth0/auth0-fastify-api").default;
 const fastifySensible = require("@fastify/sensible");
 const fastifyCors = require("@fastify/cors");
@@ -18,7 +18,7 @@ function createServer(options = {}) {
     },
   };
 
-  const server = fastify(fastifyOptions);
+  const server = Fastify(fastifyOptions);
   server[kAuth0Domain] = options.auth0Domain;
 
   server.register(fastifySensible);
@@ -57,15 +57,15 @@ function routesWithAuth(options, routes) {
   }
   const nojwtCheckRoutes = options.nojwtCheckRoutes || ["/healthcheck"];
 
-  return async function routesWithAuthPlugin(authContext, routesOptions) {
+  return async function routesWithAuthPlugin(fastify, routesOptions) {
     if (checkJwt) {
-      const domain = authContext[kAuth0Domain];
+      const domain = fastify[kAuth0Domain];
       if (!domain) {
         throw new Error("routesWithAuth: createServer needs auth0Domain");
       }
       // Verifies RS256 signature against the tenant JWKS, and requires
       // aud (options.audience), iss (from OIDC discovery), exp and iat.
-      await authContext.register(auth0FastifyApi, {
+      await fastify.register(auth0FastifyApi, {
         domain,
         audience: options.audience,
         algorithms: ["RS256"],
@@ -76,9 +76,9 @@ function routesWithAuth(options, routes) {
       });
       // Every scope listed must be in the token's scope claim, otherwise
       // 403 insufficient_scope.
-      const requireAuth = authContext.requireAuth({ scopes: options.scopes });
+      const requireAuth = fastify.requireAuth({ scopes: options.scopes });
 
-      authContext.addHook("preValidation", async (request, reply) => {
+      fastify.addHook("preValidation", async (request, reply) => {
         if (
           isCallable(options.shouldPerformJwtCheck) &&
           !options.shouldPerformJwtCheck(request)
@@ -108,7 +108,7 @@ function routesWithAuth(options, routes) {
     // Load the caller's routes inside this context, so the hook above
     // applies to them. Callers register only routesWithAuth(...), never
     // `routes` directly, which would put them outside this context.
-    await authContext.register(routes, routesOptions);
+    await fastify.register(routes, routesOptions);
   };
 }
 
