@@ -108,12 +108,7 @@ function routesWithAuth(options, routes) {
     // Load the caller's routes inside this context, so the hook above
     // applies to them. Callers register only routesWithAuth(...), never
     // `routes` directly, which would put them outside this context.
-    // server.register(routesWithAuth(...), routesOptions) hands its options
-    // to this plugin. Fastify has already applied `prefix` to authContext,
-    // so leave it out here or it would be applied twice.
-    // eslint-disable-next-line no-unused-vars
-    const { prefix, ...rest } = routesOptions;
-    await authContext.register(routes, rest);
+    await authContext.register(routes, routesOptions);
   };
 }
 

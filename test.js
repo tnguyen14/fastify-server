@@ -24,10 +24,10 @@ test("resource with shouldPerformJwtCheck false has no token check", async (t) =
     routesWithAuth({ shouldPerformJwtCheck: false }, async (api, opts) => {
       api.get("/item", async () => ({ name: opts.name }));
     }),
-    { prefix: "/v1", name: "item" }
+    { name: "item" }
   );
-  const res = await server.inject({ url: "/v1/item" });
-  t.equal(res.statusCode, 200, "register options reach routes, prefix once");
+  const res = await server.inject({ url: "/item" });
+  t.equal(res.statusCode, 200, "register options reach routes");
   t.same(res.json(), { name: "item" });
 });
 

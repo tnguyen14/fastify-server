@@ -57,7 +57,7 @@ Sets up logging, CORS and `@fastify/sensible`. It does no token checks on its ow
 
 #### `routesWithAuth(options, routes)`
 
-Returns a Fastify plugin to pass to `server.register()`. `routes` is a Fastify plugin. Options given to `server.register()` are passed on to it, and `prefix` applies as usual: `server.register(routesWithAuth({ audience }, routes), { prefix: "/v1" })`. Its routes, including routes in plugins nested inside it, require a token for `options.audience`. Each resource has its own encapsulated context, so several resources with different audiences can sit side by side:
+Returns a Fastify plugin to pass to `server.register()`. `routes` is a Fastify plugin. Options given to `server.register()` are passed on to it: `server.register(routesWithAuth({ audience }, routes), routesOptions)`. Its routes, including routes in plugins nested inside it, require a token for `options.audience`. Each resource has its own encapsulated context, so several resources with different audiences can sit side by side:
 
 ```js
 server.register(
