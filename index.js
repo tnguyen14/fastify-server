@@ -1,5 +1,5 @@
 const fastify = require("fastify");
-const fastifyAuth0Api = require("@auth0/auth0-fastify-api").default;
+const auth0FastifyApi = require("@auth0/auth0-fastify-api").default;
 const fastifySensible = require("@fastify/sensible");
 const fastifyCors = require("@fastify/cors");
 const isCallable = require("is-callable");
@@ -65,7 +65,7 @@ function routesWithAuth(options, routes, routesOptions) {
       }
       // Verifies RS256 signature against the tenant JWKS, and requires
       // aud (options.audience), iss (from OIDC discovery), exp and iat.
-      await authContext.register(fastifyAuth0Api, {
+      await authContext.register(auth0FastifyApi, {
         domain,
         audience: options.audience,
         algorithms: ["RS256"],
