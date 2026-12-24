@@ -57,15 +57,15 @@ function routesWithAuth(options, routes, routesOptions) {
   }
   const nojwtCheckRoutes = options.nojwtCheckRoutes || ["/healthcheck"];
 
-  return async function resource(instance) {
+  return async function routesWithAuthPlugin(authContext) {
     if (checkJwt) {
-      const domain = instance[kAuth0Domain];
+      const domain = authContext[kAuth0Domain];
       if (!domain) {
         throw new Error("routesWithAuth: createServer needs auth0Domain");
       }
       // Verifies RS256 signature against the tenant JWKS, and requires
       // aud (options.audience), iss (from OIDC discovery), exp and iat.
-      await instance.register(fastifyAuth0Api, {
+      await authContext.register(fastifyAuth0Api, {
         domain,
         audience: options.audience,
         algorithms: ["RS256"],
@@ -76,9 +76,9 @@ function routesWithAuth(options, routes, routesOptions) {
       });
       // Every scope listed must be in the token's scope claim, otherwise
       // 403 insufficient_scope.
-      const requireAuth = instance.requireAuth({ scopes: options.scopes });
+      const requireAuth = authContext.requireAuth({ scopes: options.scopes });
 
-      instance.addHook("preValidation", async (request, reply) => {
+      authContext.addHook("preValidation", async (request, reply) => {
         if (
           isCallable(options.shouldPerformJwtCheck) &&
           !options.shouldPerformJwtCheck(request)
@@ -108,7 +108,7 @@ function routesWithAuth(options, routes, routesOptions) {
     // Load the caller's routes inside this context, so the hook above
     // applies to them. Callers register only routesWithAuth(...), never
     // `routes` directly, which would put them outside this context.
-    await instance.register(routes, routesOptions);
+    await authContext.register(routes, routesOptions);
   };
 }
 
