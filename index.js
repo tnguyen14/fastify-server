@@ -1,14 +1,10 @@
-const fastify = require("fastify");
-const fastifyAuth0Api = require("@auth0/auth0-fastify-api").default;
+const Fastify = require("fastify");
+const auth0FastifyApi = require("@auth0/auth0-fastify-api").default;
 const fastifySensible = require("@fastify/sensible");
 const fastifyCors = require("@fastify/cors");
-const isCallable = require("is-callable");
 const qs = require("qs");
 
-function createServer(options) {
-  if (!options) {
-    throw new Error("options cannot be empty");
-  }
+function createServer(options = {}) {
   const fastifyOptions = {
     logger: options.logger || {},
     routerOptions: {
@@ -17,56 +13,65 @@ function createServer(options) {
     },
   };
 
-  const nojwtCheckRoutes = options.nojwtCheckRoutes || ["/healthcheck"];
-  const allowedOrigins = options.allowedOrigins || [];
-
-  const server = fastify(fastifyOptions);
+  const server = Fastify(fastifyOptions);
 
   server.register(fastifySensible);
   server.register(fastifyCors, {
-    origin: allowedOrigins,
+    origin: options.allowedOrigins || [],
     // @fastify/cors 11 defaults to GET,HEAD,POST, which fails
     // browser preflights for PUT, PATCH and DELETE
     methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"],
   });
 
-  if (options.shouldPerformJwtCheck != false) {
-    if (!options.auth0Domain) {
-      throw new Error("auth0Domain is required");
-    }
-    if (!options.audience) {
-      throw new Error("audience is required");
-    }
+  return server;
+}
 
+// Returns a Fastify plugin. Register it on the server, and every route
+// that `routes` registers (including nested plugins) requires a token
+// issued for `authOptions.audience`. Routes outside it have no token check.
+//
+//   server.register(
+//     routesWithAuth({ audience, scopes: ["read:list"] }, async (mcp) => {
+//       mcp.post("/mcp", handler);
+//     })
+//   );
+//
+// The Auth0 plugin takes one audience per registration, so each resource
+// registers its own copy in its own encapsulated context.
+function routesWithAuth(authOptions, routes) {
+  if (!authOptions) {
+    throw new Error("routesWithAuth: authOptions cannot be empty");
+  }
+  if (typeof routes != "function") {
+    throw new Error("routesWithAuth: routes must be a Fastify plugin");
+  }
+  if (!authOptions.audience) {
+    throw new Error("routesWithAuth: audience is required");
+  }
+  if (!authOptions.auth0Domain) {
+    throw new Error("routesWithAuth: auth0Domain is required");
+  }
+
+  return async function routesWithAuthPlugin(fastify, routesOptions) {
     // Verifies RS256 signature against the tenant JWKS, and requires
-    // aud (options.audience), iss (from OIDC discovery), exp and iat.
-    server.register(fastifyAuth0Api, {
-      domain: options.auth0Domain,
-      audience: options.audience,
+    // aud (authOptions.audience), iss (from OIDC discovery), exp and iat.
+    await fastify.register(auth0FastifyApi, {
+      domain: authOptions.auth0Domain,
+      audience: authOptions.audience,
       algorithms: ["RS256"],
       // DPoP (RFC 9449) binds a token to a client-held key, sent as
       // "Authorization: DPoP <token>" plus a signed DPoP proof header.
       // Our clients only send plain Bearer tokens, so turn it off.
       dpop: { mode: "disabled" },
     });
+    // Every scope listed must be in the token's scope claim, otherwise
+    // 403 insufficient_scope.
+    const requireAuth = fastify.requireAuth({ scopes: authOptions.scopes });
 
-    let requireAuth;
-    server.addHook("preValidation", async (request, reply) => {
-      if (options.shouldPerformJwtCheck != undefined) {
-        if (isCallable(options.shouldPerformJwtCheck)) {
-          if (!options.shouldPerformJwtCheck(request)) {
-            return;
-          }
-        }
-        if (!options.shouldPerformJwtCheck) {
-          return;
-        }
-      }
-      // Routes that never need a token (default: /healthcheck). Unlike
-      // shouldPerformJwtCheck, which consumers pass in, this list has a
-      // default so health checks work without any configuration.
+    fastify.addHook("preValidation", async (request, reply) => {
       if (
-        nojwtCheckRoutes.some((route) => request.url.match(new RegExp(route)))
+        authOptions.shouldPerformJwtCheck &&
+        !authOptions.shouldPerformJwtCheck(request)
       ) {
         return;
       }
@@ -79,11 +84,11 @@ function createServer(options) {
           "No Authorization was found in request.headers"
         );
       }
-      requireAuth = requireAuth || server.requireAuth();
       return requireAuth(request, reply);
     });
-  }
-  return server;
+    // Registered in this context so the hook above applies to them
+    await fastify.register(routes, routesOptions);
+  };
 }
 
-module.exports = createServer;
+module.exports = { createServer, routesWithAuth };

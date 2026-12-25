@@ -7,15 +7,27 @@ Requires Node.js 20+ and Fastify 5. JWT verification uses [`@auth0/auth0-fastify
 ```js
 require("dotenv").config();
 
-const server = require("@tridnguyen/fastify-server")({
-  auth0Domain: "tridnguyen.auth0.com",
-  audience: "https://example-api.tridnguyen.com",
+const { createServer, routesWithAuth } = require("@tridnguyen/fastify-server");
+
+const auth0Domain = "tridnguyen.auth0.com";
+
+const server = createServer({
   allowedOrigins: [
     "https://subdomain.tridnguyen.com",
     "https://tridnguyen.com",
   ],
-  shouldPerformJwtCheck: false,
 });
+
+// Routes with no auth check required can be registered directly on the server.
+server.get("/healthcheck", async () => ({ ok: true }));
+
+// Routes that require auth check
+server.register(
+  routesWithAuth(
+    { auth0Domain, audience: "https://example-api.tridnguyen.com" },
+    require("./routes")
+  )
+);
 
 server.setErrorHandler((err, request, reply) => {
   console.error(err);
@@ -24,7 +36,7 @@ server.setErrorHandler((err, request, reply) => {
 
 async function start() {
   try {
-    await server.listen(process.env.PORT || 3000, "0.0.0.0");
+    await server.listen({ port: process.env.PORT || 3000, host: "0.0.0.0" });
     console.log("Server started");
   } catch (err) {
     console.error(err);
@@ -35,23 +47,64 @@ async function start() {
 start();
 ```
 
-#### Options
+#### `createServer(options)`
 
-- `options.logger`: boolean. Defaults to `false`.
+Sets up logging, CORS and `@fastify/sensible`.
+
+- `options.logger`: boolean or pino options. Defaults to `{}`.
 - `options.ignoreTrailingSlash`: boolean. Defaults to `true`.
-- `options.auth0Domain`: string. Required unless `shouldPerformJwtCheck` is `false`.
-- `options.audience`: string. Required unless `shouldPerformJwtCheck` is `false`. Should be the Auth0 API identifier (e.g. `https://your-api.example.com`).
 - `options.allowedOrigins`: array. Defaults to `[]`.
-- `options.shouldPerformJwtCheck`: boolean or a function. If a function, it should return `true` if jwt validation is needed, `false` otherwise. Default to validate JWT.
+
+#### `routesWithAuth(authOptions, routes)`
+
+Returns a Fastify plugin to pass to `server.register()`. `routes` is a Fastify plugin. Options given to `server.register()` are passed on to it: `server.register(routesWithAuth({ audience }, routes), routesOptions)`. Its routes, including routes in plugins nested inside it, require a token for `authOptions.audience`. Each resource has its own encapsulated context, so several resources with different audiences can sit side by side:
+
+```js
+server.register(
+  routesWithAuth({ auth0Domain, audience: API_AUDIENCE }, require("./routes"))
+);
+server.register(
+  routesWithAuth({ auth0Domain, audience: MCP_AUDIENCE }, async (mcp) => {
+    mcp.post("/mcp", handler);
+  })
+);
+```
+
+- `authOptions.auth0Domain`: string. Required. The Auth0 tenant that issues the tokens (e.g. `tridnguyen.auth0.com`).
+- `authOptions.audience`: string. Required. The Auth0 API identifier (e.g. `https://your-api.example.com`).
+- `authOptions.scopes`: array. Optional. Every scope listed must be in the token's `scope`, otherwise the response is `403` with `error="insufficient_scope"`.
+- `authOptions.shouldPerformJwtCheck`: function. Optional. Called with the request; return `false` to let that request through without a token. Routes that never need a token can be registered directly on the server instead.
 
 #### Token verification
 
-Tokens must be RS256, signed by a key from the tenant JWKS, with an unexpired `exp`, an `iat`, `aud` containing `options.audience`, and `iss` matching the tenant's OIDC discovery document (`https://<auth0Domain>/`).
+Tokens must be RS256, signed by a key from the tenant JWKS, with an unexpired `exp`, an `iat`, `aud` containing the resource's `audience`, and `iss` matching the tenant's OIDC discovery document (`https://<auth0Domain>/`).
 
 On failure the server responds per RFC 6750:
 
 - No `Authorization` header: `401`, `WWW-Authenticate: Bearer`
 - Malformed `Authorization` header: `400`, `error="invalid_request"`
 - Token fails verification (bad signature, expired, wrong `aud` or `iss`): `401`, `error="invalid_token"`
+- Missing a required scope: `403`, `error="insufficient_scope"`
 
 Verification errors use the plugin's `{ error, error_description }` body.
+
+### Migrating from 6.x
+
+The module now exports `{ createServer, routesWithAuth }` instead of a function. `auth0Domain`, `audience` and `shouldPerformJwtCheck` move from `createServer` to `routesWithAuth`, and routes that need a token go inside a resource. `nojwtCheckRoutes` is removed: register `/healthcheck` and other public routes directly on the server.
+
+```js
+// 6.x
+const server = createServer({ auth0Domain, audience, shouldPerformJwtCheck });
+server.register(require("./routes"));
+
+// 7.x
+const server = createServer();
+server.register(
+  routesWithAuth(
+    { auth0Domain, audience, shouldPerformJwtCheck },
+    require("./routes")
+  )
+);
+```
+
+With `shouldPerformJwtCheck: false` in 6.x, just register routes on the server.
