@@ -99,6 +99,7 @@ test("jwt claim verification", async (t) => {
   const audience = "https://api.example.com";
   const server = fastifyServer({ logger: false });
   server.get("/public", async () => ({ public: true }));
+  server.get("/healthcheck", async () => ({ ok: true }));
   server.register(
     routesWithAuth(
       {
@@ -109,7 +110,6 @@ test("jwt claim verification", async (t) => {
       async (api, opts) => {
         api.get("/", async (request) => ({ sub: request.user.sub }));
         api.get("/open", async () => ({ name: opts.name }));
-        api.get("/healthcheck", async () => ({ ok: true }));
       }
     ),
     { name: "api" }
@@ -208,11 +208,11 @@ test("jwt claim verification", async (t) => {
     { name: "api" },
     "server.register options reach routes"
   );
-  for (const url of ["/public", "/open", "/healthcheck"]) {
+  for (const url of ["/public", "/open"]) {
     t.equal(
       (await server.inject({ url })).statusCode,
       200,
-      `${url} needs no token (outside resource, shouldPerformJwtCheck, nojwtCheckRoutes)`
+      `${url} needs no token (outside resource, shouldPerformJwtCheck)`
     );
   }
 

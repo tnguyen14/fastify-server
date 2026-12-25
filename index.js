@@ -4,10 +4,6 @@ const fastifySensible = require("@fastify/sensible");
 const fastifyCors = require("@fastify/cors");
 const qs = require("qs");
 
-// Routes that never need a token unless authOptions.nojwtCheckRoutes
-// says otherwise.
-const defaultNojwtCheckRoutes = ["/healthcheck"];
-
 function createServer(options = {}) {
   const fastifyOptions = {
     logger: options.logger || {},
@@ -76,16 +72,6 @@ function routesWithAuth(authOptions, routes) {
       if (
         authOptions.shouldPerformJwtCheck &&
         !authOptions.shouldPerformJwtCheck(request)
-      ) {
-        return;
-      }
-      // Routes that never need a token (default: /healthcheck). Unlike
-      // shouldPerformJwtCheck, which consumers pass in, this list has a
-      // default so health checks work without any configuration.
-      if (
-        (
-          authOptions.nojwtCheckRoutes || defaultNojwtCheckRoutes
-        ).some((route) => request.url.match(new RegExp(route)))
       ) {
         return;
       }

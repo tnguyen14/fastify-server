@@ -74,7 +74,6 @@ server.register(
 - `authOptions.audience`: string. Required. The Auth0 API identifier (e.g. `https://your-api.example.com`).
 - `authOptions.scopes`: array. Optional. Every scope listed must be in the token's `scope`, otherwise the response is `403` with `error="insufficient_scope"`.
 - `authOptions.shouldPerformJwtCheck`: function. Optional. Called with the request; return `false` to let that request through without a token. Routes that never need a token can be registered directly on the server instead.
-- `authOptions.nojwtCheckRoutes`: array of regex strings matched against the URL. Defaults to `["/healthcheck"]`.
 
 #### Token verification
 
@@ -91,7 +90,7 @@ Verification errors use the plugin's `{ error, error_description }` body.
 
 ### Migrating from 6.x
 
-The module now exports `{ createServer, routesWithAuth }` instead of a function. `auth0Domain`, `audience`, `shouldPerformJwtCheck` and `nojwtCheckRoutes` move from `createServer` to `routesWithAuth`, and routes that need a token go inside a resource:
+The module now exports `{ createServer, routesWithAuth }` instead of a function. `auth0Domain`, `audience` and `shouldPerformJwtCheck` move from `createServer` to `routesWithAuth`, and routes that need a token go inside a resource. `nojwtCheckRoutes` is removed: register `/healthcheck` and other public routes directly on the server.
 
 ```js
 // 6.x
